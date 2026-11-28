@@ -176,7 +176,9 @@ class Aggregator {
       ? budgetStatuses(budgetMap, projectUsage(S.records.filter(r => !hidden.has(r.provider)).map(r => ({ ts: r.ts, project: r.project, cost: r.cost, tokens: withCR ? r.total : r.total - (r.cr || 0) })), now), now)
       : [];
     const budgetOf = new Map(budgets.map(b => [b.project, b]));
-    const top = [...topWeek.values()].sort((a, b) => b.tokens - a.tokens).slice(0, 8).map(p => {
+    // The 8 biggest projects, plus any project with a budget (so its bar shows).
+    const ranked = [...topWeek.values()].sort((a, b) => b.tokens - a.tokens);
+    const top = ranked.filter((p, i) => i < 8 || budgetOf.has(p.project)).map(p => {
       const main = Object.entries(p.byModel).sort((a, b) => b[1] - a[1])[0][0];
       const app = Object.entries(p.byApp).sort((a, b) => b[1] - a[1])[0][0];
       const rec = S.records.find(r => r.model === main);

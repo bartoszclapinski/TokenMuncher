@@ -104,16 +104,21 @@ function markReached(state, t) {
 // project crosses a threshold of its budget, once per threshold per period.
 // evaluateBudgets(prevState, statuses, opts) -> { notifications, state }
 //   opts.thresholds: percents that notify (from settings)
-//   state: per project { periodStart, sent: [thresholds] }
-// Several thresholds crossed at once give one notification (the highest).
+//   state: per project { periodStart, sent: [thresholds], peak }
+// Each threshold is announced at most once per period; several crossed at
+// once share one notification (naming the highest), like the limit rule.
+// A new period (another periodStart) starts with nothing sent.
 // A project whose budget was removed drops out of the state.
+// markReached() works on this state too (it has peak and sent).
 function evaluateBudgets(prev, statuses, opts = {}) {
   const thresholds = opts.thresholds || THRESHOLDS;
   const state = {};
   const notifications = [];
   for (const b of statuses) {
     const old = (prev || {})[b.project];
-    const s = old && old.periodStart === b.periodStart ? { periodStart: b.periodStart, sent: [...old.sent] } : { periodStart: b.periodStart, sent: [] };
+    const same = old && old.periodStart === b.periodStart && Array.isArray(old.sent);
+    const s = same ? { periodStart: b.periodStart, sent: [...old.sent], peak: old.peak || 0 } : { periodStart: b.periodStart, sent: [], peak: 0 };
+    s.peak = Math.round(Math.max(s.peak, b.percent) * 10) / 10;
     const crossed = thresholds.filter(t => b.percent >= t && !s.sent.includes(t));
     if (crossed.length) {
       const t = crossed[crossed.length - 1];

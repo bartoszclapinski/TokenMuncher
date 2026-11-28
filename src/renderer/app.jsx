@@ -988,33 +988,59 @@ function DailyPanel({ snap }) {
   );
 }
 
-// A project's budget: a bar of use against it (click to edit), or "+ budget".
-function BudgetCell({ p }) {
+// A project's budget, on its own line under the project row (spans the whole
+// grid): the editor, or a bar of use against the budget (click to change).
+// Rows without a budget get nothing here (BudgetAdd opens the editor).
+// f: the editor's form (null = not editing), setF changes it.
+function BudgetLine({ p, f, setF }) {
   const b = p.budget;
-  const [edit, setEdit] = useState(false);
-  const [f, setF] = useState(null);
-  if (edit) {
-    const save = v => { window.tm.setSetting('budget:' + p.project, v); setEdit(false); };
+  const onEdit = on => setF(!on ? null : b ? { amount: String(b.amount), unit: b.unit, period: b.period } : { amount: '', unit: 'tokens', period: 'day' });
+  if (f) {
+    const save = v => { window.tm.setSetting('budget:' + p.project, v); onEdit(false); };
+    const amount = Number(f.amount);
+    const valid = Number.isFinite(amount) && amount > 0;
     return (
-      <span style={{ gridColumn: '1 / -1', display: 'flex', gap: 6 }}>
-        <input type="number" min="0" value={f.amount} onChange={e => setF({ ...f, amount: e.target.value })} style={{ width: 100 }} />
-        <select value={f.unit} onChange={e => setF({ ...f, unit: e.target.value })}><option value="tokens">tokens</option><option value="usd">$</option></select>
+      <span className="budget-line" style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+        <M c={C.dim}>budget</M>
+        <input type="number" min="0" step="any" autoFocus value={f.amount} onChange={e => setF({ ...f, amount: e.target.value })}
+          onKeyDown={e => { if (e.key === 'Enter' && valid) save({ ...f, amount }); if (e.key === 'Escape') onEdit(false); }} style={{ width: 110 }} />
+        <select value={f.unit} onChange={e => setF({ ...f, unit: e.target.value })}><option value="tokens">tokens</option><option value="usd">$ (API price)</option></select>
         <select value={f.period} onChange={e => setF({ ...f, period: e.target.value })}><option value="day">per day</option><option value="week">per week</option></select>
-        <button onClick={() => save({ ...f, amount: Number(f.amount) })}>save</button>
+        <button disabled={!valid} onClick={() => save({ ...f, amount })}>save</button>
         {b && <button onClick={() => save(null)}>remove</button>}
-        <button onClick={() => setEdit(false)}>cancel</button>
+        <button onClick={() => onEdit(false)}>cancel</button>
       </span>
     );
   }
-  const open = () => { setF(b ? { amount: b.amount, unit: b.unit, period: b.period } : { amount: '', unit: 'tokens', period: 'day' }); setEdit(true); };
-  if (!b) return <span className="c-budget" style={{ textAlign: 'right', cursor: 'pointer', color: C.dim }} onClick={open} title="set a budget for this project">+ budget</span>;
-  const used = b.unit === 'usd' ? '$' + b.used.toFixed(2) : fmtTok(b.used);
-  const amt = b.unit === 'usd' ? '$' + b.amount.toFixed(2) : fmtTok(b.amount);
+  if (!b) return null;
+  const money = v => '$' + v.toFixed(2);
+  const used = b.unit === 'usd' ? money(b.used) : fmtTok(b.used);
+  const amt = b.unit === 'usd' ? money(b.amount) : fmtTok(b.amount);
+  const color = b.frac >= 1 ? C.danger : b.frac >= 0.8 ? C.clay : C.teal;
   return (
-    <span className="c-budget" style={{ textAlign: 'right', cursor: 'pointer', color: b.frac >= 1 ? C.danger : b.frac >= 0.8 ? C.clay : C.teal }} onClick={open}
-      title={`${used} of ${amt} per ${b.period} (click to change)`}>
-      <span className="bar">{ascii(Math.min(1, b.frac), 10).fill}</span> {Math.round(b.percent)}%
+    <span className="budget-line" style={{ cursor: 'pointer' }} onClick={() => onEdit(true)} title="click to change or remove the budget">
+      <M c={C.dim}>budget </M><span className="bar" style={{ color }}>{ascii(Math.min(1, b.frac), 30).fill}</span>
+      <span style={{ color }}> {Math.round(b.percent)}%</span><M c={C.dim}> · {used} of {amt} {b.period === 'week' ? 'this week' : 'today'}</M>
     </span>
+  );
+}
+
+// "+ budget" on a row without one: shows on hover, takes no room in the row.
+const BudgetAdd = ({ onOpen }) => <button className="budget-add" onClick={onOpen} title="set a budget for this project">+ budget</button>;
+
+function BurnerRow({ p, i, wMax }) {
+  const [form, setForm] = useState(null); // the budget editor's fields while it is open
+  const editing = !!form;
+  const setEditing = () => setForm({ amount: '', unit: 'tokens', period: 'day' });
+  return (
+    <div className="burn">
+      <M c={C.dim}>{i + 1}.</M><span className="ell burn-name">{p.project}{!p.budget && !editing && <BudgetAdd onOpen={setEditing} />}</span><span className="ell c-app" style={{ color: provColor(p.app.startsWith('Cursor') ? 'cursor' : p.app.startsWith('Codex') ? 'codex' : p.app.startsWith('Gemini') ? 'gemini' : 'claude') }}>{p.app} <M>· {p.model}</M></span>
+      <span className="bar c-bar" style={{ color: famColor(p.fam) }}>{ascii(p.tokens / wMax, 30).fill}</span>
+      <span className="c-hit" style={{ textAlign: 'right', color: p.cache.rebuilds ? C.danger : undefined }} title={p.cache.rebuilds ? `rebuilds its cache often: ${p.cache.rebuildCount} of ${p.cache.responses} responses wrote the cache again` : 'cache hit rate'}>{p.cache.hitRate == null ? '—' : Math.round(p.cache.hitRate * 100) + '%'}{p.cache.rebuilds ? ' ⟳' : ''}</span>
+      <span style={{ textAlign: 'right' }}>{fmtTok(p.tokens)}</span>
+      <span style={{ textAlign: 'right', color: C.clay }}>${p.cost.toFixed(2)}</span>
+      <BudgetLine p={p} f={form} setF={setForm} />
+    </div>
   );
 }
 
@@ -1023,16 +1049,7 @@ function BurnersPanel({ snap }) {
   return (
     <Panel title="top burners this week" pad="18px 16px 10px">
       <div>
-        {wk.map((p, i) => (
-          <div key={p.project} className="burn">
-            <M c={C.dim}>{i + 1}.</M><span className="ell">{p.project}</span><span className="ell c-app" style={{ color: provColor(p.app.startsWith('Cursor') ? 'cursor' : p.app.startsWith('Codex') ? 'codex' : p.app.startsWith('Gemini') ? 'gemini' : 'claude') }}>{p.app} <M>· {p.model}</M></span>
-            <span className="bar c-bar" style={{ color: famColor(p.fam) }}>{ascii(p.tokens / wMax, 30).fill}</span>
-            <span className="c-hit" style={{ textAlign: 'right', color: p.cache.rebuilds ? C.danger : undefined }} title={p.cache.rebuilds ? `rebuilds its cache often: ${p.cache.rebuildCount} of ${p.cache.responses} responses wrote the cache again` : 'cache hit rate'}>{p.cache.hitRate == null ? '—' : Math.round(p.cache.hitRate * 100) + '%'}{p.cache.rebuilds ? ' ⟳' : ''}</span>
-            <span style={{ textAlign: 'right' }}>{fmtTok(p.tokens)}</span>
-            <span style={{ textAlign: 'right', color: C.clay }}>${p.cost.toFixed(2)}</span>
-            <BudgetCell p={p} />
-          </div>
-        ))}
+        {wk.map((p, i) => <BurnerRow key={p.project} p={p} i={i} wMax={wMax} />)}
       </div>
       <M c={C.dim} style={{ marginTop: 6 }}>cache = hit rate (⟳ rebuilds its cache often) · last column = API-price equivalent</M>
     </Panel>

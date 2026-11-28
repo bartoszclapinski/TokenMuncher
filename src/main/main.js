@@ -287,7 +287,7 @@ function showNotification(n) {
 }
 
 function runNotifications(snap) {
-  if (!ready || SHOT || DEMO || !snap.limits.length) return;
+  if (!ready || SHOT || DEMO || (!snap.limits.length && !(snap.budgets || []).length)) return;
   const { notifications, state } = evaluate(settings.notifyState || {}, snap.limits, snap.now, { thresholds: settings.thresholds, forecast: settings.forecastNotify });
   settings.notifyState = state;
   // project budgets: once per threshold per day / week
@@ -416,7 +416,10 @@ function setOption(name, value) {
     }
     // A threshold switched on below the current level counts as already sent,
     // so it doesn't announce something that happened long ago.
-    if (name.startsWith('threshold:') && value === true) settings.notifyState = markReached(settings.notifyState, Number(name.slice(10)));
+    if (name.startsWith('threshold:') && value === true) {
+      settings.notifyState = markReached(settings.notifyState, Number(name.slice(10)));
+      settings.budgetNotifyState = markReached(settings.budgetNotifyState, Number(name.slice(10)));
+    }
   }
   optionsChanged(); // also when nothing changed: a tray checkbox flips itself
 }

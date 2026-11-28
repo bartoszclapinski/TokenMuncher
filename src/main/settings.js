@@ -27,7 +27,7 @@ const DEFAULTS = {
 };
 
 const { normalizeBudget } = require('../shared/budget');
-const projectName = p => typeof p === 'string' && p.length > 0 && p.length <= 300;
+const projectName = p => typeof p === 'string' && p.length > 0 && p.length <= 300 && p !== '__proto__';
 function budgets(v) {
   const out = {};
   if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
