@@ -96,6 +96,7 @@ You get the start time, how long it ran and when it last answered. There are tok
 - **week summary:** the last finished week (tokens, API-price cost, percent of the weekly limit, sessions, active days and the busiest one, counted as 24 h slices from the week's start, shares of projects and models) against the week before it, and a list of earlier weeks. A week runs from one reset of Claude's weekly limit to the next (without that limit: Monday to Monday). Each week is summed up once, about ten minutes after it ends (and after Claude's limits were read, so the week's bounds are right), and kept, so it stays comparable after its records are gone; sources hidden at that moment are not counted. A week whose records don't reach its start is marked *partial* and is not used as the base of a comparison.
 - **monthly limits · billing cycles:** Cursor and Copilot cycles, the current one and earlier ones, with the percent added per day.
 - **daily tokens**, **top burners this week** (projects by tokens and API-price cost), **Claude weekly limit by app**.
+- **Project budgets:** in *top burners this week*, hover a project and click `+ budget` to give it a budget in tokens or API-price dollars, per day or per week. A project with a budget gets a bar of its use against it under its row (days start at local midnight, weeks on Monday). Click the bar to change or remove the budget. Budgets are saved in `settings.json`; projects without one look as before.
 
 Values marked `~` are rebuilt from local logs (spend × the limit's percent per dollar). The others are server readings the app recorded. *partial* means the data doesn't reach the start of that window.
 
@@ -182,6 +183,7 @@ A small always-on-top window with the critter, the burn rate, the four most-used
 - **Tray menu:** Show / hide window, Settings…, Install update… (when there is one), Mini widget, Always on top, Notifications, Start with Windows, Refresh limits now, Send test notification, Quit.
 - **Notifications:**
   - each limit at your thresholds (80, 90 and 100% by default), once per limit window;
+  - a project with a budget at the same thresholds of its budget, once per threshold per day or week (e.g. *web-shop at 82% of its budget · Passed 80% of the daily budget of $5.00.*);
   - a 5h window that will run out within ~30 minutes;
   - a reset after a busy window;
   - the week summed up, when the weekly limit resets (e.g. *Last week: 62% of the claude weekly limit · 412.3 M tokens · $318.20 · 41 sessions · +18% vs the week before · top: web-shop*); not when the week ended more than 3 days ago;
@@ -241,7 +243,7 @@ Each source turns itself on only when its tool is installed and logged in (Gemin
 | Where | What |
 |---|---|
 | `%LOCALAPPDATA%\Programs\tokenmuncher\` (or the folder you picked) | the program |
-| `%APPDATA%\tokenmuncher\settings.json` | settings, window position, notification state |
+| `%APPDATA%\tokenmuncher\settings.json` | settings, project budgets, window position, notification state |
 | `%APPDATA%\tokenmuncher\usage-cache.json` | parsed usage, so a start reads only what the logs gained (~0.3 s instead of several seconds). Safe to delete. |
 | `%APPDATA%\tokenmuncher\week-summaries.json` | the summaries of the last 12 finished weeks (totals, project names and their shares) |
 | `%APPDATA%\tokenmuncher\limit-history.jsonl` | recorded limit readings: when a value changes and at least every 5 min, kept 8 weeks (100 days for monthly limits) |
@@ -315,7 +317,8 @@ npm run icon            # regenerate the app icon and installer sidebar from the
 | `src/main/store.js`, `jsonl.js`, `usage-cache.js` | shared record store, incremental JSONL reader, on-disk cache |
 | `src/main/aggregate.js` | the UI snapshot: limit estimates, forecasts, sessions, history, session details |
 | `src/main/history.js`, `limit-history.js` | limit windows and billing cycles; recorded readings |
-| `src/main/notify.js` | notification rules (pure) |
+| `src/main/notify.js` | notification rules (pure), including project budgets |
+| `src/shared/budget.js` | project budgets: validation, day / week periods, usage against the budget (pure, tested) |
 | `src/main/update.js` | update check and installer download |
 | `src/main/diagnostics.js` | the "copy diagnostics" report (private data scrubbed) |
 | `src/main/install.js`, `install-lib.js` | autostart, Start Menu shortcut, handover from older copies |

@@ -988,20 +988,68 @@ function DailyPanel({ snap }) {
   );
 }
 
+// A project's budget, on its own line under the project row (spans the whole
+// grid): the editor, or a bar of use against the budget (click to change).
+// Rows without a budget get nothing here (BudgetAdd opens the editor).
+// f: the editor's form (null = not editing), setF changes it.
+function BudgetLine({ p, f, setF }) {
+  const b = p.budget;
+  const onEdit = on => setF(!on ? null : b ? { amount: String(b.amount), unit: b.unit, period: b.period } : { amount: '', unit: 'tokens', period: 'day' });
+  if (f) {
+    const save = v => { window.tm.setSetting('budget:' + p.project, v); onEdit(false); };
+    const amount = Number(f.amount);
+    const valid = Number.isFinite(amount) && amount > 0;
+    return (
+      <span className="budget-line" style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+        <M c={C.dim}>budget</M>
+        <input type="number" min="0" step="any" autoFocus value={f.amount} onChange={e => setF({ ...f, amount: e.target.value })}
+          onKeyDown={e => { if (e.key === 'Enter' && valid) save({ ...f, amount }); if (e.key === 'Escape') onEdit(false); }} style={{ width: 110 }} />
+        <select value={f.unit} onChange={e => setF({ ...f, unit: e.target.value })}><option value="tokens">tokens</option><option value="usd">$ (API price)</option></select>
+        <select value={f.period} onChange={e => setF({ ...f, period: e.target.value })}><option value="day">per day</option><option value="week">per week</option></select>
+        <button disabled={!valid} onClick={() => save({ ...f, amount })}>save</button>
+        {b && <button onClick={() => save(null)}>remove</button>}
+        <button onClick={() => onEdit(false)}>cancel</button>
+      </span>
+    );
+  }
+  if (!b) return null;
+  const money = v => '$' + v.toFixed(2);
+  const used = b.unit === 'usd' ? money(b.used) : fmtTok(b.used);
+  const amt = b.unit === 'usd' ? money(b.amount) : fmtTok(b.amount);
+  const color = b.frac >= 1 ? C.danger : b.frac >= 0.8 ? C.clay : C.teal;
+  return (
+    <span className="budget-line" style={{ cursor: 'pointer' }} onClick={() => onEdit(true)} title="click to change or remove the budget">
+      <M c={C.dim}>budget </M><span className="bar" style={{ color }}>{ascii(Math.min(1, b.frac), 30).fill}</span>
+      <span style={{ color }}> {Math.round(b.percent)}%</span><M c={C.dim}> · {used} of {amt} {b.period === 'week' ? 'this week' : 'today'}</M>
+    </span>
+  );
+}
+
+// "+ budget" on a row without one: shows on hover, takes no room in the row.
+const BudgetAdd = ({ onOpen }) => <button className="budget-add" onClick={onOpen} title="set a budget for this project">+ budget</button>;
+
+function BurnerRow({ p, i, wMax }) {
+  const [form, setForm] = useState(null); // the budget editor's fields while it is open
+  const editing = !!form;
+  const setEditing = () => setForm({ amount: '', unit: 'tokens', period: 'day' });
+  return (
+    <div className="burn">
+      <M c={C.dim}>{i + 1}.</M><span className="ell burn-name">{p.project}{!p.budget && !editing && <BudgetAdd onOpen={setEditing} />}</span><span className="ell c-app" style={{ color: provColor(p.app.startsWith('Cursor') ? 'cursor' : p.app.startsWith('Codex') ? 'codex' : p.app.startsWith('Gemini') ? 'gemini' : 'claude') }}>{p.app} <M>· {p.model}</M></span>
+      <span className="bar c-bar" style={{ color: famColor(p.fam) }}>{ascii(p.tokens / wMax, 30).fill}</span>
+      <span className="c-hit" style={{ textAlign: 'right', color: p.cache.rebuilds ? C.danger : undefined }} title={p.cache.rebuilds ? `rebuilds its cache often: ${p.cache.rebuildCount} of ${p.cache.responses} responses wrote the cache again` : 'cache hit rate'}>{p.cache.hitRate == null ? '—' : Math.round(p.cache.hitRate * 100) + '%'}{p.cache.rebuilds ? ' ⟳' : ''}</span>
+      <span style={{ textAlign: 'right' }}>{fmtTok(p.tokens)}</span>
+      <span style={{ textAlign: 'right', color: C.clay }}>${p.cost.toFixed(2)}</span>
+      <BudgetLine p={p} f={form} setF={setForm} />
+    </div>
+  );
+}
+
 function BurnersPanel({ snap }) {
   const wk = snap.topWeek, wMax = Math.max(1, ...wk.map(p => p.tokens));
   return (
     <Panel title="top burners this week" pad="18px 16px 10px">
       <div>
-        {wk.map((p, i) => (
-          <div key={p.project} className="burn">
-            <M c={C.dim}>{i + 1}.</M><span className="ell">{p.project}</span><span className="ell c-app" style={{ color: provColor(p.app.startsWith('Cursor') ? 'cursor' : p.app.startsWith('Codex') ? 'codex' : p.app.startsWith('Gemini') ? 'gemini' : 'claude') }}>{p.app} <M>· {p.model}</M></span>
-            <span className="bar c-bar" style={{ color: famColor(p.fam) }}>{ascii(p.tokens / wMax, 30).fill}</span>
-            <span className="c-hit" style={{ textAlign: 'right', color: p.cache.rebuilds ? C.danger : undefined }} title={p.cache.rebuilds ? `rebuilds its cache often: ${p.cache.rebuildCount} of ${p.cache.responses} responses wrote the cache again` : 'cache hit rate'}>{p.cache.hitRate == null ? '—' : Math.round(p.cache.hitRate * 100) + '%'}{p.cache.rebuilds ? ' ⟳' : ''}</span>
-            <span style={{ textAlign: 'right' }}>{fmtTok(p.tokens)}</span>
-            <span style={{ textAlign: 'right', color: C.clay }}>${p.cost.toFixed(2)}</span>
-          </div>
-        ))}
+        {wk.map((p, i) => <BurnerRow key={p.project} p={p} i={i} wMax={wMax} />)}
       </div>
       <M c={C.dim} style={{ marginTop: 6 }}>cache = hit rate (⟳ rebuilds its cache often) · last column = API-price equivalent</M>
     </Panel>
