@@ -13,7 +13,7 @@ const { GeminiSource } = require('./sources/gemini');
 const { TrayIcon } = require('./tray');
 const { MiniWidget } = require('./mini');
 const { critterLarge } = require('./icon');
-const { evaluate, markReached } = require('./notify');
+const { evaluate, markReached, evaluateBudgets } = require('./notify');
 const { UsageCache } = require('./usage-cache');
 const { usageRows, formatUsage } = require('./usage-export');
 const { LimitHistory } = require('./limit-history');
@@ -87,7 +87,7 @@ const limitHistory = new LimitHistory(path.join(app.getPath('userData'), 'limit-
 // Finished weeks, summed up once each (demo mode: made up, in memory).
 const weekSummaries = new WeekSummaries(DEMO ? null : path.join(app.getPath('userData'), 'week-summaries.json')).load();
 let weekEmpty = []; // weeks with nothing to sum up: not scanned again until the sources change
-const aggregator = new Aggregator(store, sources, { history: limitHistory, countCacheReads: () => settings.countCacheReads, weeks: () => weekSummaries.view() }); // the Claude source reads it later, from its poll
+const aggregator = new Aggregator(store, sources, { history: limitHistory, countCacheReads: () => settings.countCacheReads, budgets: () => settings.budgets, weeks: () => weekSummaries.view() }); // the Claude source reads it later, from its poll
 // Sources switched off in settings stop polling their servers and drop out of
 // every view (their local logs are still read, so nothing is missing later).
 // Before the polls start (startup) this only sets the flags.
@@ -290,9 +290,13 @@ function runNotifications(snap) {
   if (!ready || SHOT || DEMO || !snap.limits.length) return;
   const { notifications, state } = evaluate(settings.notifyState || {}, snap.limits, snap.now, { thresholds: settings.thresholds, forecast: settings.forecastNotify });
   settings.notifyState = state;
+  // project budgets: once per threshold per day / week
+  const bud = evaluateBudgets(settings.budgetNotifyState || {}, snap.budgets || [], { thresholds: settings.thresholds });
+  settings.budgetNotifyState = bud.state;
+  notifications.push(...bud.notifications);
   if (settings.notifications) notifications.forEach(showNotification);
   // Persist right after sending; otherwise only changes, at most once a minute.
-  const json = JSON.stringify(state);
+  const json = JSON.stringify([state, bud.state]);
   if (json !== notifySaved && (notifications.length || Date.now() - notifySavedAt > 60e3)) {
     notifySaved = json; notifySavedAt = Date.now(); saveSettings();
   }

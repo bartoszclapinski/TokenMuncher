@@ -988,6 +988,36 @@ function DailyPanel({ snap }) {
   );
 }
 
+// A project's budget: a bar of use against it (click to edit), or "+ budget".
+function BudgetCell({ p }) {
+  const b = p.budget;
+  const [edit, setEdit] = useState(false);
+  const [f, setF] = useState(null);
+  if (edit) {
+    const save = v => { window.tm.setSetting('budget:' + p.project, v); setEdit(false); };
+    return (
+      <span style={{ gridColumn: '1 / -1', display: 'flex', gap: 6 }}>
+        <input type="number" min="0" value={f.amount} onChange={e => setF({ ...f, amount: e.target.value })} style={{ width: 100 }} />
+        <select value={f.unit} onChange={e => setF({ ...f, unit: e.target.value })}><option value="tokens">tokens</option><option value="usd">$</option></select>
+        <select value={f.period} onChange={e => setF({ ...f, period: e.target.value })}><option value="day">per day</option><option value="week">per week</option></select>
+        <button onClick={() => save({ ...f, amount: Number(f.amount) })}>save</button>
+        {b && <button onClick={() => save(null)}>remove</button>}
+        <button onClick={() => setEdit(false)}>cancel</button>
+      </span>
+    );
+  }
+  const open = () => { setF(b ? { amount: b.amount, unit: b.unit, period: b.period } : { amount: '', unit: 'tokens', period: 'day' }); setEdit(true); };
+  if (!b) return <span className="c-budget" style={{ textAlign: 'right', cursor: 'pointer', color: C.dim }} onClick={open} title="set a budget for this project">+ budget</span>;
+  const used = b.unit === 'usd' ? '$' + b.used.toFixed(2) : fmtTok(b.used);
+  const amt = b.unit === 'usd' ? '$' + b.amount.toFixed(2) : fmtTok(b.amount);
+  return (
+    <span className="c-budget" style={{ textAlign: 'right', cursor: 'pointer', color: b.frac >= 1 ? C.danger : b.frac >= 0.8 ? C.clay : C.teal }} onClick={open}
+      title={`${used} of ${amt} per ${b.period} (click to change)`}>
+      <span className="bar">{ascii(Math.min(1, b.frac), 10).fill}</span> {Math.round(b.percent)}%
+    </span>
+  );
+}
+
 function BurnersPanel({ snap }) {
   const wk = snap.topWeek, wMax = Math.max(1, ...wk.map(p => p.tokens));
   return (
@@ -1000,6 +1030,7 @@ function BurnersPanel({ snap }) {
             <span className="c-hit" style={{ textAlign: 'right', color: p.cache.rebuilds ? C.danger : undefined }} title={p.cache.rebuilds ? `rebuilds its cache often: ${p.cache.rebuildCount} of ${p.cache.responses} responses wrote the cache again` : 'cache hit rate'}>{p.cache.hitRate == null ? '—' : Math.round(p.cache.hitRate * 100) + '%'}{p.cache.rebuilds ? ' ⟳' : ''}</span>
             <span style={{ textAlign: 'right' }}>{fmtTok(p.tokens)}</span>
             <span style={{ textAlign: 'right', color: C.clay }}>${p.cost.toFixed(2)}</span>
+            <BudgetCell p={p} />
           </div>
         ))}
       </div>

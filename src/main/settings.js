@@ -22,8 +22,18 @@ const DEFAULTS = {
   hotkeyWindow: '',            // global shortcut that shows / hides the window ('' = off)
   hotkeyMini: '',              // global shortcut that shows / hides the mini widget ('' = off)
   mascot: 'auto',              // the mascot (shared/critter.js), or 'auto' = the skin's own
-  sources: Object.fromEntries(SOURCE_IDS.map(id => [id, true]))
+  sources: Object.fromEntries(SOURCE_IDS.map(id => [id, true])),
+  budgets: {}                  // project -> { amount, unit: 'tokens' | 'usd', period: 'day' | 'week' }
 };
+
+const { normalizeBudget } = require('../shared/budget');
+const projectName = p => typeof p === 'string' && p.length > 0 && p.length <= 300;
+function budgets(v) {
+  const out = {};
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
+  for (const [p, b] of Object.entries(v)) { const n = normalizeBudget(b); if (n && projectName(p)) out[p] = n; }
+  return out;
+}
 
 // The on/off settings the panel can switch (each a key of DEFAULTS).
 const BOOL_KEYS = ['notifications', 'forecastNotify', 'weeklySummary', 'startHidden', 'countCacheReads', 'checkUpdates', 'downloadUpdates'];
@@ -134,6 +144,7 @@ function normalize(raw) {
   for (const k of HOTKEY_KEYS) s[k] = hotkey(s[k]);
   // one combination cannot do both (a hand-edited file): the window keeps it
   if (s.hotkeyMini && s.hotkeyMini === s.hotkeyWindow) s.hotkeyMini = '';
+  s.budgets = budgets(s.budgets);
   if (!THEME_IDS.includes(s.theme)) s.theme = DEFAULTS.theme;
   if (!MASCOT_CHOICES.includes(s.mascot)) s.mascot = DEFAULTS.mascot;
   if (!THEME_MODES.includes(s.themeMode)) s.themeMode = DEFAULTS.themeMode;
@@ -163,7 +174,7 @@ function setLayout(s, view, value) {
   else s.layout[view] = l;
 }
 
-const editable = s => JSON.stringify([BOOL_KEYS.map(k => s[k]), s.thresholds, s.sources, s.layout, s.theme, s.mascot, HOTKEY_KEYS.map(k => s[k]), s.themeMode, s.themeDark, s.themeLight]);
+const editable = s => JSON.stringify([BOOL_KEYS.map(k => s[k]), s.thresholds, s.sources, s.layout, s.theme, s.mascot, HOTKEY_KEYS.map(k => s[k]), s.themeMode, s.themeDark, s.themeLight, s.budgets]);
 function applyChange(s, name, value) {
   const before = editable(s);
   if (BOOL_KEYS.includes(name) && typeof value === 'boolean') s[name] = value;
@@ -179,6 +190,11 @@ function applyChange(s, name, value) {
   } else if (name.startsWith('source:') && typeof value === 'boolean') {
     const id = name.slice(7);
     if (SOURCE_IDS.includes(id)) s.sources = { ...s.sources, [id]: value };
+  } else if (name.startsWith('budget:')) { // a budget, or null to remove it
+    const p = name.slice(7);
+    const b = value === null ? null : normalizeBudget(value);
+    if (projectName(p) && b) s.budgets = { ...s.budgets, [p]: b };
+    else if (value === null && Object.hasOwn(s.budgets, p)) { s.budgets = { ...s.budgets }; delete s.budgets[p]; }
   } else if (name.startsWith('layout:')) {
     const view = name.slice(7);
     if (Object.hasOwn(layout.PANELS, view)) { s.layout = { ...s.layout }; setLayout(s, view, value); }

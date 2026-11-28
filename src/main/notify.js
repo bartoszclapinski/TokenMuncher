@@ -100,4 +100,35 @@ function markReached(state, t) {
   return out;
 }
 
-module.exports = { evaluate, markReached, THRESHOLDS };
+// Project budgets (shared/budget.js budgetStatus): a notification when a
+// project crosses a threshold of its budget, once per threshold per period.
+// evaluateBudgets(prevState, statuses, opts) -> { notifications, state }
+//   opts.thresholds: percents that notify (from settings)
+//   state: per project { periodStart, sent: [thresholds] }
+// Several thresholds crossed at once give one notification (the highest).
+// A project whose budget was removed drops out of the state.
+function evaluateBudgets(prev, statuses, opts = {}) {
+  const thresholds = opts.thresholds || THRESHOLDS;
+  const state = {};
+  const notifications = [];
+  for (const b of statuses) {
+    const old = (prev || {})[b.project];
+    const s = old && old.periodStart === b.periodStart ? { periodStart: b.periodStart, sent: [...old.sent] } : { periodStart: b.periodStart, sent: [] };
+    const crossed = thresholds.filter(t => b.percent >= t && !s.sent.includes(t));
+    if (crossed.length) {
+      const t = crossed[crossed.length - 1];
+      s.sent.push(...crossed);
+      const per = b.period === 'week' ? 'weekly' : 'daily';
+      const amt = b.unit === 'usd' ? `$${b.amount.toFixed(2)}` : `${Math.round(b.amount).toLocaleString('en-US')} tokens`;
+      notifications.push({
+        id: `budget:${b.project}:${t}:${b.periodStart}`, kind: 'budget', level: t,
+        title: t >= 100 ? `${b.project} is over its budget` : `${b.project} at ${Math.floor(b.percent)}% of its budget`,
+        body: `Passed ${t}% of the ${per} budget of ${amt}.`
+      });
+    }
+    state[b.project] = s;
+  }
+  return { notifications, state };
+}
+
+module.exports = { evaluate, markReached, evaluateBudgets, THRESHOLDS };

@@ -5,6 +5,7 @@ const { addCache, cacheSummary, emptyCache } = require('./cache-stats');
 const { sessionWindows, windowSeries, fixedWindows, monthlyCycles } = require('./history');
 const { hourProfile, habitForecast, MIN_DAYS } = require('../shared/habits');
 const { MONTHLY_KEEP_MS } = require('./limit-history');
+const { projectUsage, budgetStatuses } = require('../shared/budget');
 const HABIT_REFRESH_MS = 30e3; // the forecast walks every hour to the reset: not every second
 
 const HOUR = 3600e3;
@@ -27,6 +28,7 @@ class Aggregator {
     this.history = opts.history || null;
     this.countCacheReads = opts.countCacheReads || (() => true);
     this.weeks = opts.weeks || (() => []); // finished weeks' summaries, newest first (week-summary.js)
+    this.budgets = opts.budgets || (() => ({})); // project -> budget (settings.budgets)
     this.histCache = null;
     this.store = store;
     this.sources = sources;
@@ -168,11 +170,17 @@ class Aggregator {
       .sort((a, b) => b.rate - a.rate || b.lastTs - a.lastTs)
       .slice(0, 10);
 
+    // Project budgets (settings): usage this day / week against each budget.
+    const budgetMap = this.budgets() || {};
+    const budgets = Object.keys(budgetMap).length
+      ? budgetStatuses(budgetMap, projectUsage(S.records.filter(r => !hidden.has(r.provider)).map(r => ({ ts: r.ts, project: r.project, cost: r.cost, tokens: withCR ? r.total : r.total - (r.cr || 0) })), now), now)
+      : [];
+    const budgetOf = new Map(budgets.map(b => [b.project, b]));
     const top = [...topWeek.values()].sort((a, b) => b.tokens - a.tokens).slice(0, 8).map(p => {
       const main = Object.entries(p.byModel).sort((a, b) => b[1] - a[1])[0][0];
       const app = Object.entries(p.byApp).sort((a, b) => b[1] - a[1])[0][0];
       const rec = S.records.find(r => r.model === main);
-      return { project: p.project, app, model: displayName(main), fam: rec ? rec.fam : 'other', tokens: p.tokens, cost: p.cost, cache: cacheSummary(p.cache) };
+      return { project: p.project, app, model: displayName(main), fam: rec ? rec.fam : 'other', tokens: p.tokens, cost: p.cost, cache: cacheSummary(p.cache), budget: budgetOf.get(p.project) || null };
     });
 
     const histDays = hist.map((h, i) => {
@@ -206,6 +214,7 @@ class Aggregator {
       api,
       hist: histDays,
       topWeek: top,
+      budgets,
       history: this.histCache
     };
   }
