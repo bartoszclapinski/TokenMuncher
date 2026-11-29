@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('tm', {
   mini: (cmd, arg) => ipcRenderer.send('mini', cmd, arg),
   getSettings: () => ipcRenderer.invoke('settings:get'),
   sessionDetails: sid => ipcRenderer.invoke('session:details', sid),
+  searchSessions: query => ipcRenderer.invoke('session:search', query),
   exportUsage: (range, format) => ipcRenderer.invoke('history:export', range, format),
   setSetting: (name, value) => ipcRenderer.send('settings:set', name, value),
   setHotkey: (name, value) => ipcRenderer.invoke('settings:set-hotkey', name, value),

@@ -6,6 +6,7 @@ const { sessionWindows, windowSeries, fixedWindows, monthlyCycles } = require('.
 const { hourProfile, habitForecast, MIN_DAYS } = require('../shared/habits');
 const { MONTHLY_KEEP_MS } = require('./limit-history');
 const { projectUsage, budgetStatuses } = require('../shared/budget');
+const { searchSessions } = require('../shared/session-search');
 const HABIT_REFRESH_MS = 30e3; // the forecast walks every hour to the reset: not every second
 
 const HOUR = 3600e3;
@@ -234,6 +235,14 @@ class Aggregator {
     const value = habitForecast(habit, { now, resetsAt: l.resetsAt, current: est });
     this.habitCache.set(l.key, { t: now, est, resetsAt: l.resetsAt, value });
     return value;
+  }
+
+  // The search view: every session in the store that fits the query (IPC
+  // session:search), without hidden sources.
+  searchSessions(query, now = Date.now()) {
+    this.store.prepare(now);
+    const hidden = new Set(this.sources.filter(s => s.off).map(s => s.id));
+    return searchSessions(this.store.records, this.store.sessions.values(), query, { hidden, countCacheReads: this.countCacheReads(), displayName });
   }
 
   // Everything about one session, for the details panel. Built on request

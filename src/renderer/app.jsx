@@ -9,6 +9,7 @@ import { downloadText } from '../shared/download';
 import { hotkeyField } from '../shared/hotkey';
 import { fmtTok, change } from '../shared/numbers';
 import { defaults as defaultLayout, normalize as normalizeLayout } from '../shared/layout';
+import { DEFAULT_QUERY, PAGE, dayStart, timeText } from '../shared/session-search';
 import { LayoutView } from './layout-view.jsx';
 
 const VERSION = 'v' + __APP_VERSION__; // from package.json, injected by build.mjs
@@ -232,6 +233,8 @@ function App() {
   const [win, setWin] = useState({ onTop: false, maximized: false });
   const [settings, setSettings] = useState(null);
   const [selected, setSelected] = useState(null); // sid shown in the session details panel
+  const [found, setFound] = useState(null);       // sid open in the search view
+  const [query, setQuery] = useState(DEFAULT_QUERY); // kept while other views are shown
   const [editing, setEditing] = useState(false);  // layout edit mode (live / history)
   const editingRef = useRef(false);
   editingRef.current = editing;
@@ -240,7 +243,7 @@ function App() {
   // Layouts changed here and not yet confirmed by main (settings echo), so a
   // late reply to an earlier change can't flip the view back for a moment.
   const [localLayouts, setLocalLayouts] = useState({});
-  useEffect(() => { if (view === 'settings') setEditing(false); }, [view]); // also when opened from the tray
+  useEffect(() => { if (!LAYOUT_VIEWS.includes(view)) setEditing(false); }, [view]); // also when opened from the tray
   const settingsRef = useRef(null); // latest settings for key handlers registered once
   settingsRef.current = settings;
   const toggleCacheReads = () => { const s = settingsRef.current; if (s) window.tm.setSetting('countCacheReads', !s.countCacheReads); };
@@ -264,12 +267,26 @@ function App() {
     const onKey = e => {
       if (e.defaultPrevented) return; // a control took the key (e.g. a shortcut field that is recording)
       if (e.ctrlKey || e.altKey || e.metaKey) return;
-      if (e.key === 'Escape') { if (editingRef.current) setEditing(false); else setSelected(null); return; }
+      // Keys pressed in a field belong to it; Esc leaves the field first.
+      const field = e.target instanceof Element && e.target.closest('input, select, textarea');
+      if (field) { if (e.key === 'Escape') field.blur(); return; }
+      if (e.key === 'Escape') {
+        if (editingRef.current) setEditing(false);
+        else if (viewRef.current === 'search') setFound(null);
+        else setSelected(null);
+        return;
+      }
       const k = e.key.toLowerCase();
       if (k === '1') setView('live');
       else if (k === '2') setView('hist');
       else if (k === '3' || k === 's') { setView('settings'); setEditing(false); }
-      else if (k === 'e' && viewRef.current !== 'settings') setEditing(x => !x);
+      else if (k === '4' || k === 'f') {
+        e.preventDefault(); // the text box gets the focus: the key must not be typed into it
+        setView('search');
+        const box = document.getElementById('search-text'); // already open: back to the text box
+        if (box) box.focus();
+      }
+      else if (k === 'e' && LAYOUT_VIEWS.includes(viewRef.current)) setEditing(x => !x);
       else if (k === 'p') cyclePrec();
       else if (k === 'l') toggleLupa();
       else if (k === 't') window.tm.win('ontop');
@@ -311,6 +328,8 @@ function App() {
           ? <Settings s={settings} prec={prec} setPrec={setPrec} lupa={lupa} toggleLupa={toggleLupa} onEditLayout={v => { setView(v); setEditing(true); }} />
           : !snap || !snap.ready
             ? <div style={{ color: C.muted, padding: '40px 0' }}>reading ~/.claude/projects …</div>
+            : view === 'search'
+            ? <SearchView query={query} setQuery={setQuery} countCacheReads={snap.countsCacheReads} selected={found} onSelect={setFound} prec={prec} />
             : <LayoutView key={view} view={view} layout={layoutOf(view)} defs={view === 'live' ? LIVE_PANELS : HIST_PANELS}
                   ctx={{ snap, prec, lupa, now, isActive, selected, onSelect: setSelected, history }} edit={editing}
                   onChange={l => saveLayout(view, l)} onDone={() => setEditing(false)} />}
@@ -320,7 +339,8 @@ function App() {
           <span className="key" onClick={() => setView('live')} style={{ fontWeight: view === 'live' ? 700 : 400 }}>[1] live</span>
           <span className="key" onClick={() => setView('hist')} style={{ fontWeight: view === 'hist' ? 700 : 400 }}>[2] history</span>
           <span className="key" onClick={() => { setView('settings'); setEditing(false); }} style={{ fontWeight: view === 'settings' ? 700 : 400 }}>[3] settings</span>
-          {view !== 'settings' && <span className="key" onClick={() => setEditing(x => !x)} style={{ fontWeight: editing ? 700 : 400 }}>[e] {editing ? 'editing layout' : 'layout'}</span>}
+          <span className="key" onClick={() => setView('search')} style={{ fontWeight: view === 'search' ? 700 : 400 }}>[4] search</span>
+          {LAYOUT_VIEWS.includes(view) && <span className="key" onClick={() => setEditing(x => !x)} style={{ fontWeight: editing ? 700 : 400 }}>[e] {editing ? 'editing layout' : 'layout'}</span>}
           <span className="key" onClick={cyclePrec}>[p] precision</span>
           <span className="key" onClick={toggleLupa}>[l] zoom</span>
           <span className="key" onClick={() => window.tm.win('ontop')} style={{ fontWeight: win.onTop ? 700 : 400 }}>[t] on top</span>
@@ -337,6 +357,8 @@ function App() {
     </div>
   );
 }
+
+const LAYOUT_VIEWS = ['live', 'hist']; // the views made of panels one can arrange
 
 const EXPORT_RANGES = [['week', 'this calendar week'], ['month', 'this calendar month'], ['all', 'all retained records']];
 const EXPORT_FORMATS = [['csv', 'csv'], ['json', 'json']];
@@ -1207,6 +1229,103 @@ function SessionDetails({ sid, prec, onClose }) {
         ))}
       </div>
     </Panel>
+  );
+}
+
+// ── search view: every session in the store ────────────────────────────────
+const SEARCH_REFRESH_MS = 5000, SEARCH_TYPING_MS = 150;
+
+// A column header that sorts by it; pressed again, the other way round.
+function SortHeader({ id, label, query, set, style }) {
+  const on = query.sort === id;
+  const flip = () => set({ sort: id, dir: on && query.dir === 'desc' ? 'asc' : 'desc' });
+  return (
+    <span className="opt link" role="button" aria-pressed={on} title={'sort by ' + label} style={{ color: on ? C.clay : C.dim, ...style }} {...pressable(flip)}>
+      {label}{on ? (query.dir === 'asc' ? ' ▴' : ' ▾') : ''}
+    </span>
+  );
+}
+
+function SearchSelect({ label, value, options, onChange }) {
+  const list = !value || options.includes(value) ? options : [value, ...options]; // a pick stays even when its sessions are gone
+  return (
+    <label>
+      <M>{label}</M>
+      <select value={value} onChange={e => onChange(e.target.value)}>
+        <option value="">any</option>
+        {list.map(o => <option key={o} value={o}>{o}</option>)}
+      </select>
+    </label>
+  );
+}
+
+function SearchView({ query, setQuery, countCacheReads, selected, onSelect, prec }) {
+  const [res, setRes] = useState(null); // null = loading
+  const [error, setError] = useState(false);
+  const [limit, setLimit] = useState(PAGE);
+  const set = change => { setQuery(q => ({ ...q, ...change })); setLimit(PAGE); };
+  // Asks main again when the query changes (after a short pause in typing),
+  // and every few seconds, because sessions go on while the view is open.
+  useEffect(() => {
+    let alive = true, timer;
+    const load = () => window.tm.searchSessions({ ...query, limit }).then(
+      r => { if (alive) { setRes(r); setError(false); } },
+      () => { if (alive) setError(true); }
+    ).then(() => { if (alive) timer = setTimeout(load, SEARCH_REFRESH_MS); });
+    timer = setTimeout(load, SEARCH_TYPING_MS);
+    return () => { alive = false; clearTimeout(timer); };
+  }, [query, limit, countCacheReads]);
+
+  const filtered = ['text', 'project', 'model', 'tool', 'from', 'to'].some(k => query[k]);
+  const backwards = query.from && query.to && dayStart(query.from) > dayStart(query.to);
+  return (
+    <>
+      <Panel title="search · all sessions kept" gap={8}>
+        <div className="search-form" role="search">
+          <label className="search-text"><M>find</M>
+            <input id="search-text" type="text" autoFocus spellCheck={false} placeholder="project, time or Cursor title" value={query.text} onChange={e => set({ text: e.target.value })} />
+          </label>
+          <SearchSelect label="project" value={query.project} options={res ? res.projects : []} onChange={project => set({ project })} />
+          <SearchSelect label="model" value={query.model} options={res ? res.models : []} onChange={model => set({ model })} />
+          <SearchSelect label="tool" value={query.tool} options={res ? res.tools : []} onChange={tool => set({ tool })} />
+          <label><M>from</M><input type="date" value={query.from} onChange={e => set({ from: e.target.value })} /></label>
+          <label><M>to</M><input type="date" value={query.to} onChange={e => set({ to: e.target.value })} /></label>
+          {filtered && <span className="opt link" role="button" {...pressable(() => set({ ...DEFAULT_QUERY, sort: query.sort, dir: query.dir }))}>[ clear ]</span>}
+        </div>
+        {backwards && <M c={C.warn}>"from" is after "to"</M>}
+      </Panel>
+      <Panel title={`results${res ? ` · ${fmtInt(res.total)}` : ''} · click one for details`} pad="16px 16px 10px">
+        <div className="sgrid found">
+          <SortHeader id="last" label="last active" query={query} set={set} />
+          <M c={C.dim}>project</M><span className="c-app" style={{ color: C.dim }}>tool</span><span className="c-model" style={{ color: C.dim }}>model</span>
+          <SortHeader id="duration" label="duration" query={query} set={set} style={{ justifySelf: 'end' }} />
+          <SortHeader id="tokens" label="tokens" query={query} set={set} style={{ justifySelf: 'end' }} />
+          <SortHeader id="cost" label="cost" query={query} set={set} style={{ justifySelf: 'end' }} />
+        </div>
+        {error && <span role="alert" style={{ color: C.danger }}>could not search the sessions</span>}
+        {!res && !error && <M>searching…</M>}
+        {res && !res.total && <M>{filtered ? 'no session fits these filters' : 'no sessions yet'}</M>}
+        {res && res.rows.map(s => {
+          const open = s.sid === selected, toggle = () => onSelect(open ? null : s.sid);
+          return (
+            <React.Fragment key={s.sid}>
+              <div className={'sgrid found pick' + (open ? ' picked' : '')} role="button" aria-expanded={open} title={`started ${timeText(s.start)}${s.projects.length > 1 ? ' · ' + s.projects.join(', ') : ''}`} {...pressable(toggle)}>
+                <span>{timeText(s.end)}</span>
+                <span className="ell">{s.project}{s.projects.length > 1 && <M c={C.dim}> +{s.projects.length - 1}</M>}{s.title && <M> · {s.title}</M>}</span>
+                <span className="ell c-app" style={{ color: provColor(s.tool) }}>{s.app}</span>
+                <span className="ell c-model">{s.model}{s.models.length > 1 && <M c={C.dim}> +{s.models.length - 1}</M>}</span>
+                <span style={{ textAlign: 'right' }}>{fmtShort(s.duration / 1000)}</span>
+                <span style={{ textAlign: 'right' }}>{fmtTok(s.tokens)}</span>
+                <span style={{ textAlign: 'right', color: C.clay }}>${s.cost.toFixed(2)}</span>
+              </div>
+              {open && <div className="found-details"><SessionDetails sid={s.sid} prec={prec} onClose={() => onSelect(null)} /></div>}
+            </React.Fragment>
+          );
+        })}
+        {res && res.total > res.rows.length && <div><span className="opt link" role="button" {...pressable(() => setLimit(res.rows.length + PAGE))}>[ show more ]</span> <M>{res.rows.length} of {fmtInt(res.total)} shown</M></div>}
+        <M c={C.dim} style={{ marginTop: 6 }}>filters match sessions with a response that fits all of them; numbers are for the whole session · cost = API-price equivalent · {countCacheReads ? 'includes cache reads' : 'without cache reads'} · [c]</M>
+      </Panel>
+    </>
   );
 }
 
