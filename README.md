@@ -26,6 +26,7 @@ A Windows desktop monitor for AI coding plans. It shows how much of your **Claud
   - [Session details](#session-details)
   - [History](#history-2)
   - [Settings](#settings-3)
+  - [Search](#search-4)
   - [Your own layout](#your-own-layout-e)
   - [Skins](#skins)
   - [Mini widget](#mini-widget)
@@ -118,6 +119,17 @@ The **usage export** panel's `[ export ]` action saves a local CSV or JSON file 
 
 **Cache reads `[c]`:** cache reads are usually most of the tokens, but they are cheap and weigh little on limits. Switch them off to see tok/s, sessions, daily tokens and top burners without them. Costs and limits don't change.
 
+### Search `[4]`
+
+Lists every session TokenMuncher still keeps (this month and at least the last 8 days; Cursor: its whole billing cycle), not only the last 5 hours. Press `4` or `f`: the text box gets the focus, so just type.
+
+- **Find:** all the words must appear in the session's project, its start or last time (as `2026-11-20 14:05`), or its title. Only Cursor sessions have titles.
+- **Filters:** project, model, tool, and a date range (local days, both included). They combine: a session is listed when at least one of its responses fits the project, model and dates together. `[ clear ]` removes them all.
+- **Sort:** click *last active*, *duration*, *tokens* or *cost*; a second click turns the order round.
+- **Click a row** (or Tab to it and press Enter) for its [details](#session-details), opened under it.
+
+Tokens, cost and duration are those of the whole session as far as it is kept, also when a filter matches only a part of it. A session that used more than one project or model shows `+1`. Sources switched off in Settings are left out. The query stays while you look at other views.
+
 ### Your own layout `[e]`
 
 You can arrange the live and history views the way you like. To start editing, press `e`, click `[e] layout` in the status bar, or use *Settings → display → edit live / edit history*.
@@ -198,6 +210,7 @@ A small always-on-top window with the critter, the burn rate, the four most-used
 | Key | Action |
 |---|---|
 | `1` / `2` / `3` (or `s`) | live / history / settings |
+| `4` (or `f`) | search all sessions; in the search view, go to the text box |
 | `p` | precision of the percents |
 | `l` | zoom (magnified limit bars) |
 | `c` | count cache reads on/off |
@@ -206,7 +219,7 @@ A small always-on-top window with the critter, the burn rate, the four most-used
 | `m` | mini widget |
 | `r` | refresh limits now |
 | `u` | install the update (found or already downloaded) |
-| `Esc` | leave layout editing, or close the session details |
+| `Esc` | leave layout editing, close the session details, or leave a text field (keys typed in a field are not shortcuts) |
 
 Two optional global shortcuts work from any app: one shows / hides the window, one shows / hides the mini widget. Both are off by default; set them in Settings → general (click the field, press the combination; it needs Ctrl, Alt or Win, Shift alone is not enough; Esc cancels, Backspace clears). While a field records, the set shortcuts are paused, so pressing one of them changes the field instead of toggling the window. A combination that is invalid or already used by another app is refused with a message and not saved. A `TM_DEMO` instance registers no global shortcuts.
 
@@ -300,7 +313,7 @@ npm run icon            # regenerate the app icon and installer sidebar from the
 |---|---|
 | `TM_PROFILE=<dir>` | separate settings, data and single-instance lock, to run next to an installed copy without touching it (autostart and the Start Menu shortcut are left alone) |
 | `TM_DEMO=1` | made-up projects, sessions and limits (`src/main/sources/demo.js`) in a fresh temp profile per run (`TM_PROFILE` is ignored, so no real profile gets demo data). No requests, no autostart, update check or notifications. |
-| `TM_SHOT=<file.png>` | render once with data, save a screenshot, quit. With `TM_VIEW=1/2/3`, `TM_W` / `TM_H` (window size), `TM_MINI=1` (the widget), `TM_SESSION=1` (open the details of the first, busiest session), `TM_KEYS=<chars>` (press these keys first, e.g. `e` for the layout editor), `TM_THEME=<skin>` (with `TM_THEME_MODE=auto` it fills the dark or light slot that fits), `TM_MASCOT=<mascot>` (demo mode only), `TM_UPDATE=available` / `downloading` / `ready` (demo mode only: the updates panel and status bar in that state, without a release or a download). |
+| `TM_SHOT=<file.png>` | render once with data, save a screenshot, quit. With `TM_VIEW=1/2/3/4`, `TM_W` / `TM_H` (window size), `TM_MINI=1` (the widget), `TM_SESSION=1` (open the details of the first, busiest session), `TM_KEYS=<chars>` (press these keys first, e.g. `e` for the layout editor), `TM_THEME=<skin>` (with `TM_THEME_MODE=auto` it fills the dark or light slot that fits), `TM_MASCOT=<mascot>` (demo mode only), `TM_UPDATE=available` / `downloading` / `ready` (demo mode only: the updates panel and status bar in that state, without a release or a download). |
 | `TM_LAYOUT=1` (with `TM_SHOT`) | check every view at several widths for sideways scrolling and clipped content |
 | `TM_SYSTEM=dark` / `light`, `TM_SYSTEM_FLIP=<ms>` | with `TM_DEMO` or `TM_PROFILE` only: this instance acts as if Windows were in that mode, and switches mode once after that long (tests of *follow Windows*); the real system setting is not touched |
 | `TM_NOTIFY_TEST=1`, `TM_NOTIFY_LOG=1` | show a test notification at start, and log shown notifications |
@@ -319,6 +332,7 @@ npm run icon            # regenerate the app icon and installer sidebar from the
 | `src/main/history.js`, `limit-history.js` | limit windows and billing cycles; recorded readings |
 | `src/main/notify.js` | notification rules (pure), including project budgets |
 | `src/shared/budget.js` | project budgets: validation, day / week periods, usage against the budget (pure, tested) |
+| `src/shared/session-search.js` | the session search: filters and sorting (pure, tested) |
 | `src/main/update.js` | update check and installer download |
 | `src/main/diagnostics.js` | the "copy diagnostics" report (private data scrubbed) |
 | `src/main/install.js`, `install-lib.js` | autostart, Start Menu shortcut, handover from older copies |

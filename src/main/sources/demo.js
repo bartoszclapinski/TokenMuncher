@@ -77,6 +77,7 @@ function seed(S, now) {
         const project = pick(r, PROJECTS);
         const cs = S.session('cursor:demo', { provider: 'cursor', project, app: 'Cursor', model: 'auto' });
         cs.lastTs = Math.max(cs.lastTs, ts);
+        cs.lastAction = 'Validate the checkout form'; // Cursor sessions: the conversation title
         S.addRecord(`demo:cursor:${ts}`, { ts, provider: 'cursor', sid: 'cursor:demo', project, app: 'Cursor', model: 'auto', fam: 'cursor', bucket: 'auto', ...t, total, cost: 0.02 + r() * 0.08 });
       }
     }

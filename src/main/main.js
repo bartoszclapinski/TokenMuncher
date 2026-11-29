@@ -221,7 +221,7 @@ function createWindow() {
         return (scrolls || clips || e.classList.contains('panel') || e === document.documentElement) && e.scrollWidth > e.clientWidth + 1;
       }).map(e => (e.querySelector(':scope > .legend')?.textContent || e.getAttribute('class') || e.tagName) + ' ' + e.scrollWidth + '>' + e.clientWidth)`;
       let problems = 0;
-      for (const view of ['1', '2', '3']) {
+      for (const view of ['1', '2', '3', '4']) {
         await win.webContents.executeJavaScript(`window.dispatchEvent(new KeyboardEvent('keydown',{key:'${view}'}))`);
         for (const width of [720, 900, 1070, 1280]) {
           win.setContentSize(width, Number(process.env.TM_H || 900));
@@ -370,6 +370,7 @@ ipcMain.on('win', (_e, cmd) => {
   else if (cmd === 'ontop') setOnTop(!win.isAlwaysOnTop());
 });
 ipcMain.handle('session:details', (_e, sid) => (typeof sid === 'string' ? aggregator.sessionDetails(sid) : null));
+ipcMain.handle('session:search', (_e, query) => aggregator.searchSessions(query));
 ipcMain.handle('history:export', async (event, range, format) => {
   if (!['week', 'month', 'all'].includes(range) || !['csv', 'json'].includes(format)) return 'error';
   const owner = BrowserWindow.fromWebContents(event.sender);

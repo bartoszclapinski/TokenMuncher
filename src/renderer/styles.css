@@ -70,6 +70,18 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); -
 .pick:hover { background: var(--bar); }
 .pick.picked { background: var(--pick); }
 
+/* search view */
+.search-form { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+.search-form label { display: inline-flex; gap: 8px; align-items: center; min-width: 0; }
+.search-form input, .search-form select { font: inherit; color: var(--fg); background: var(--bar); border: 1px solid var(--border); border-radius: 4px; padding: 1px 6px; min-width: 0; max-width: 220px; }
+.search-form input:focus-visible, .search-form select:focus-visible { outline: 2px solid var(--clay); outline-offset: 1px; }
+.search-form .search-text { flex: 1 1 260px; }
+.search-form .search-text input { flex: 1; max-width: none; }
+.search-form ::placeholder { color: var(--muted); opacity: 1; }
+.found > span { white-space: nowrap; }
+.found.pick:focus-visible { outline: 2px solid var(--clay); outline-offset: -2px; }
+.found-details { padding: 14px 0 10px; }
+
 /* settings view */
 .themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; margin-top: 6px; }
 .theme-card { display: flex; align-items: center; gap: 10px; border: 1px solid; border-radius: 6px; padding: 7px 10px; cursor: pointer; }
@@ -107,6 +119,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); -
 .barcell .bar { flex: 0 1 16ch; } /* same width in every row, so the numbers line up */
 .sess > span { white-space: nowrap; }
 .sess { grid-template-columns: 20px minmax(0, 190px) minmax(0, 130px) minmax(0, 150px) minmax(0, 1fr) 80px 90px; }
+.found { grid-template-columns: 17ch minmax(0, 2fr) minmax(0, 120px) minmax(0, 1fr) 90px 80px 80px; }
 .burn { display: grid; gap: 10px; white-space: pre; grid-template-columns: 30px minmax(0, 190px) minmax(0, 230px) minmax(0, 1fr) 56px 90px 90px; }
 /* project budget: its own line under the row; "+ budget" only on hover, over the name */
 .burn .budget-line { grid-column: 2 / -1; overflow: hidden; white-space: pre; margin-bottom: 4px; }
@@ -117,6 +130,8 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); -
 @container (max-width: 820px) {
   .sess { grid-template-columns: 20px minmax(0, 1fr) minmax(0, 130px) minmax(0, 1fr) 80px 90px; }
   .sess .c-app { display: none; }
+  .found { grid-template-columns: 17ch minmax(0, 2fr) minmax(0, 1fr) 90px 80px 80px; }
+  .found .c-app { display: none; }
 }
 @container (max-width: 760px) {
   .burn { grid-template-columns: 30px minmax(0, 1fr) minmax(0, 1fr) 56px 80px 76px; }
@@ -125,6 +140,8 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); -
 @container (max-width: 640px) {
   .sess { grid-template-columns: 20px minmax(0, 1fr) minmax(0, 1fr) 76px 96px; }
   .sess .c-model { display: none; }
+  .found { grid-template-columns: 17ch minmax(0, 1fr) 90px 76px 76px; }
+  .found .c-model { display: none; }
 }
 @container (max-width: 460px) {
   .burn { grid-template-columns: 30px minmax(0, 1fr) 56px 80px 76px; }
