@@ -42,11 +42,16 @@ function displayName(model) {
 }
 
 const cache = new Map();
+// Per-MTok prices { in, out, cr } of a model. OpenAI models (gpt-*, o3,
+// o4-mini, *codex*, e.g. picked in Cursor) get OpenAI list prices, never a
+// Claude family's; anything else unknown gets Sonnet-like prices.
 function priceOf(model) {
   if (cache.has(model)) return cache.get(model);
   const row = TABLE.find(r => (model || '').startsWith(r[0]));
+  const oa = row ? null : openAIRow(model);
   let p;
   if (row) p = { in: row[1], out: row[2], cr: row[3] ?? row[1] * 0.1 };
+  else if (oa) p = { in: oa[1], out: oa[3], cr: oa[2] };
   else {
     const f = FAMILY_FALLBACK[family(model)] || [3, 15];
     p = { in: f[0], out: f[1], cr: f[0] * 0.1 };
@@ -81,8 +86,19 @@ const OPENAI = [
   ['o4-mini', 1.1, 0.275, 4.4],
   ['o3', 2, 0.5, 8],
 ];
+const GPT5 = OPENAI.find(r => r[0] === 'gpt-5');
+// The OPENAI row of an OpenAI model: by prefix, else GPT-5 for names that are
+// clearly OpenAI (gpt-*, o1/o3/o4…, anything with "codex"); null otherwise,
+// also for Claude models.
+function openAIRow(model) {
+  const m = String(model || '').toLowerCase();
+  if (/claude|fable|mythos|opus|sonnet|haiku/.test(m)) return null;
+  return OPENAI.find(r => m.startsWith(r[0])) || (/^(gpt-|o\d)|codex/.test(m) ? GPT5 : null);
+}
+const isOpenAI = model => !!openAIRow(model);
+
 function costOpenAI(model, u) {
-  const row = OPENAI.find(r => (model || '').startsWith(r[0])) || OPENAI.find(r => r[0] === 'gpt-5');
+  const row = openAIRow(model) || GPT5;
   return (u.in * row[1] + u.cr * row[2] + u.out * row[3]) / 1e6;
 }
 
@@ -105,4 +121,4 @@ function costGemini(model, u) {
   return (u.in * row[1] + u.cr * row[2] + u.out * row[3]) / 1e6;
 }
 
-module.exports = { priceOf, costOf, costOpenAI, costGemini, hasClaudePrice, family, displayName };
+module.exports = { priceOf, costOf, costOpenAI, costGemini, hasClaudePrice, isOpenAI, family, displayName };

@@ -1,5 +1,6 @@
-// Helpers for scripts/dist.mjs: which CPU a Windows binary is built for, and
-// the check that a packaged app holds only binaries for its installer's CPU.
+// Helpers for scripts/dist.mjs: which CPU a Windows binary is built for, the
+// check that a packaged app holds only binaries for its installer's CPU, and
+// the check that its native modules are there, unpacked from app.asar.
 const fs = require('fs');
 const path = require('path');
 
@@ -42,4 +43,24 @@ function wrongArch(dir, arch, root = dir) {
   return { bad, checked };
 }
 
-module.exports = { ARCHES, peArch, wrongArch };
+// Native modules the packaged app must carry outside app.asar (Electron can
+// only load a .node file from a real file on disk), relative to the unpacked
+// app folder (release/win-unpacked), for an `arch` build. Each entry lists the
+// files the module loads, any one of which is enough: better-sqlite3's
+// lib/binding.js takes build/Release/better_sqlite3.node (compiled) if present,
+// else prebuilds/<platform>-<arch>.node. Without either the Cursor source fails
+// with "Cannot find module …better_sqlite3.node" (v0.18.3).
+function nativeFiles(arch) {
+  const bs3 = 'resources/app.asar.unpacked/node_modules/better-sqlite3';
+  return [[`${bs3}/build/Release/better_sqlite3.node`, `${bs3}/prebuilds/win32-${arch}.node`]];
+}
+
+// The native modules missing from an unpacked app folder, one line each
+// ("a or b", relative paths).
+function missingNative(dir, arch) {
+  return nativeFiles(arch)
+    .filter(any => !any.some(f => fs.existsSync(path.join(dir, ...f.split('/')))))
+    .map(any => any.join(' or '));
+}
+
+module.exports = { ARCHES, peArch, wrongArch, nativeFiles, missingNative };
