@@ -48,10 +48,10 @@ test('reset time shifting or briefly missing keeps the window', () => {
 
 test('limit without a reset date starts over after a big drop', () => {
   const nodate = o => lim({ key: 'copilot:chat', kind: 'monthly', resetsAt: null, ...o });
-  let r = run({}, [nodate({ est: 85 })]);
-  r = run(r.state, [nodate({ est: 5 })]);
+  let r = run({}, [nodate({ est: 85, percent: 85 })]);
+  r = run(r.state, [nodate({ est: 5, percent: 5 })]);
   assert.equal(r.notifications[0].kind, 'reset');
-  r = run(r.state, [nodate({ est: 82 })]);
+  r = run(r.state, [nodate({ est: 82, percent: 82 })]);
   assert.equal(r.notifications[0].level, 80);
 });
 
@@ -122,4 +122,60 @@ test('no forecast when reset comes first, when early in window, or for weekly li
 test('limits are tracked independently', () => {
   const r = run({}, [lim({ est: 81 }), lim({ key: 'cursor:auto', provider: 'cursor', kind: 'monthly', name: 'auto + composer', est: 91 })]);
   assert.deepEqual(r.notifications.map(n => n.level), [80, 90]);
+});
+
+// ── T-007: notifications that came back again and again ──
+// A realistic run: one reading every 30 s over a whole 5 h window, the estimate
+// jittering around a rising percent, the server's reset time drifting a little
+// (by up to 3 min, under the 5 min that counts as the same window), then the
+// next window. Each threshold must be announced once, the reset once.
+test('a whole window of jittering readings announces each threshold once', () => {
+  const start = NOW, end = NOW + 5 * HOUR, step = 30e3;
+  const opts = { thresholds: [50, 75] };
+  let state = {};
+  const sent = [];
+  let i = 0;
+  for (let t = start; t < end + 10 * 60e3; t += step, i++) {
+    const inWindow = t < end;
+    const base = inWindow ? Math.min(90, ((t - start) / (end - start)) * 95) : 2;
+    const est = Math.max(0, base + (i % 3 === 0 ? 0.6 : i % 3 === 1 ? -0.7 : 0.2)); // estimate jitter
+    const drift = inWindow ? ((i % 7) - 3) * 60e3 : 0;                                 // reset time drift, up to ±3 min
+    const resetsAt = inWindow ? end + drift : end + 5 * HOUR;
+    const r = evaluate(state, [lim({ est, percent: Math.floor(base), resetsAt, windowSec: 5 * 3600 })], t, opts);
+    state = r.state;
+    sent.push(...r.notifications);
+  }
+  assert.deepEqual(sent.filter(n => n.kind === 'threshold').map(n => n.level), [50, 75]);
+  assert.equal(sent.filter(n => n.kind === 'reset').length, 1);
+});
+
+test('readings in the last minute of a window do not start it over', () => {
+  const opts = { thresholds: [50, 75] };
+  const end = NOW + 2 * HOUR;
+  let r = evaluate({}, [lim({ est: 78, percent: 78, resetsAt: end })], NOW, opts);
+  assert.equal(r.notifications.length, 1);
+  const repeats = [];
+  for (let t = end - 60e3; t < end; t += 5e3) { // the old window is still on, the server says so
+    r = evaluate(r.state, [lim({ est: 78.4, percent: 78, resetsAt: end })], t, opts);
+    repeats.push(...r.notifications);
+  }
+  assert.deepEqual(repeats, []);
+  r = evaluate(r.state, [lim({ est: 1, percent: 1, resetsAt: end + 5 * HOUR })], end + 5e3, opts);
+  assert.deepEqual(r.notifications.map(n => n.kind), ['reset']);
+});
+
+test('limit without a reset date: an estimate running ahead of the server does not start it over', () => {
+  // Monthly limit, no reset date. The estimate runs ahead between fetches,
+  // a fresh fetch pulls it back to the server's percent: same month.
+  const opts = { thresholds: [50, 75] };
+  const nodate = o => lim({ key: 'copilot:premium', provider: 'copilot', kind: 'monthly', name: 'premium', resetsAt: null, ...o });
+  let state = {};
+  const sent = [];
+  const readings = [[30, 30], [45, 30], [62, 30], [31, 31], [48, 31], [58, 31], [32, 32], [55, 32], [33.2, 33], [52, 33]];
+  for (const [est, percent] of readings) {
+    const r = evaluate(state, [nodate({ est, percent })], NOW, opts);
+    state = r.state;
+    sent.push(...r.notifications);
+  }
+  assert.deepEqual(sent.map(n => n.level), [50]);
 });
