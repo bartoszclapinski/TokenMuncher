@@ -17,7 +17,7 @@ import { createRequire } from 'module';
 import { fileURLToPath } from 'url';
 
 const require = createRequire(import.meta.url);
-const { ARCHES, wrongArch, missingNative, stageNative } = require('./dist-lib.js');
+const { ARCHES, wrongArch, missingNative } = require('./dist-lib.js');
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { version } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 
@@ -30,17 +30,11 @@ const run = (args, env = {}) => spawnSync('npx', args, { cwd: root, stdio: 'inhe
 
 delete process.env.ELECTRON_RUN_AS_NODE; // inherited from VS Code terminals; breaks the packaged-app steps
 let ok = spawnSync('node', ['build.mjs'], { cwd: root, stdio: 'inherit' }).status === 0;
-const sqlite = path.join(root, 'node_modules', 'better-sqlite3');
 for (const arch of ok ? arches : []) {
-  const native = stageNative(sqlite, arch);
-  if (native.staged) console.log(`${arch}: better_sqlite3.node from ${path.relative(root, native.staged)}`);
-  let built;
-  try { built = run(['electron-builder', '--config', 'electron-builder.config.js', '--win', '--publish', 'never'], { TM_ARCH: arch }); }
-  finally { native.restore(); }
-  if (!built) { ok = false; break; }
+  if (!run(['electron-builder', '--config', 'electron-builder.config.js', '--win', '--publish', 'never'], { TM_ARCH: arch })) { ok = false; break; }
   const unpacked = path.join(root, 'release', arch === 'x64' ? 'win-unpacked' : `win-${arch}-unpacked`);
   const { bad: wrong, checked } = wrongArch(unpacked, arch, root);
-  const missing = missingNative(unpacked);
+  const missing = missingNative(unpacked, arch);
   if (!checked || wrong.length || missing.length) {
     console.error(missing.length ? `missing from the ${arch} build (the app would fail to load them):\n  ${missing.join('\n  ')}`
       : checked ? `wrong CPU in the ${arch} build:\n  ${wrong.join('\n  ')}` : `no binaries found in ${unpacked}`);

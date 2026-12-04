@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { NATIVE, peArch, wrongArch, missingNative, stageNative } = require('../scripts/dist-lib');
+const { peArch, wrongArch, nativeFiles, missingNative } = require('../scripts/dist-lib');
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tm-pe-'));
 test.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -52,39 +52,19 @@ test('missingNative names better_sqlite3.node when it is not in app.asar.unpacke
   const app = path.join(dir, 'packed');
   fs.mkdirSync(path.join(app, 'resources'), { recursive: true });
   fs.writeFileSync(path.join(app, 'resources', 'app.asar'), 'asar');
-  assert.deepEqual(missingNative(app), NATIVE, 'nothing unpacked: the v0.18.3 build');
-  assert.ok(NATIVE.includes('resources/app.asar.unpacked/node_modules/better-sqlite3/build/Release/better_sqlite3.node'));
+  const bs3 = 'resources/app.asar.unpacked/node_modules/better-sqlite3';
+  assert.deepEqual(missingNative(app, 'x64'), [`${bs3}/build/Release/better_sqlite3.node or ${bs3}/prebuilds/win32-x64.node`],
+    'nothing unpacked: the v0.18.3 build');
+  assert.deepEqual(nativeFiles('arm64'), [[`${bs3}/build/Release/better_sqlite3.node`, `${bs3}/prebuilds/win32-arm64.node`]]);
   for (const [arch, machine] of [['x64', 0x8664], ['arm64', 0xaa64]]) {
-    for (const f of NATIVE) pe(`packed-${arch}/${f}`, machine);
-    const a = path.join(dir, `packed-${arch}`);
-    assert.deepEqual(missingNative(a), [], arch);
+    // the single-file prebuild better-sqlite3 ships, which electron-builder packs
+    pe(`pre-${arch}/${bs3}/prebuilds/win32-${arch}.node`, machine);
+    const a = path.join(dir, `pre-${arch}`);
+    assert.deepEqual(missingNative(a, arch), [], arch);
     assert.deepEqual(wrongArch(a, arch).bad, [], arch);
+    assert.equal(missingNative(a, arch === 'x64' ? 'arm64' : 'x64').length, 1, `${arch}: the other CPU's prebuild is not enough`);
+    // a compiled build/Release binary counts too
+    pe(`built-${arch}/${bs3}/build/Release/better_sqlite3.node`, machine);
+    assert.deepEqual(missingNative(path.join(dir, `built-${arch}`), arch), [], arch);
   }
-});
-
-test('stageNative copies the prebuild for the CPU into build/Release and restore() undoes it', () => {
-  const mod = path.join(dir, 'bs3');
-  const target = path.join(mod, 'build', 'Release', 'better_sqlite3.node');
-  pe('bs3/prebuilds/win32-arm64/better-sqlite3.node', 0xaa64);
-  pe('bs3/prebuilds/win32-x64/better-sqlite3.node', 0x8664);
-
-  // nothing built (electron-builder took a prebuild): copied, then removed again
-  let s = stageNative(mod, 'arm64');
-  assert.ok(s.staged);
-  assert.equal(peArch(target), 'arm64');
-  s.restore();
-  assert.equal(fs.existsSync(target), false);
-
-  // built for this machine (x64): the arm64 build gets the prebuild, then x64 is back
-  pe('bs3/build/Release/better_sqlite3.node', 0x8664);
-  s = stageNative(mod, 'arm64');
-  assert.equal(peArch(target), 'arm64');
-  s.restore();
-  assert.equal(peArch(target), 'x64', 'the original is back for npm start');
-  s = stageNative(mod, 'x64');
-  assert.equal(s.staged, null, 'already right: left alone');
-  assert.equal(peArch(target), 'x64');
-
-  // no prebuild for the CPU: left to electron-builder; missingNative catches a miss
-  assert.equal(stageNative(path.join(dir, 'empty-mod'), 'x64').staged, null);
 });
