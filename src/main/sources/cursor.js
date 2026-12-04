@@ -18,9 +18,11 @@ function openDb() {
 }
 
 class CursorSource {
-  constructor(store) {
+  // opts.getJson: the HTTP helper (tests pass a fake one)
+  constructor(store, opts = {}) {
     this.id = 'cursor';
     this.store = store;
+    this.getJson = opts.getJson || getJson;
     this.st = { plan: null, error: null, fetchedAt: 0, cycleStart: 0, cycleEnd: 0, auto: null, api: null };
     this.autoModels = new Set();
     this.known = new Set();
@@ -71,7 +73,7 @@ class CursorSource {
       Cookie: `WorkosCursorSessionToken=${uid}%3A%3A${auth.token}`, Origin: 'https://cursor.com',
       Referer: 'https://cursor.com/dashboard', 'Content-Type': 'application/json', 'User-Agent': 'tokenmuncher/0.2'
     };
-    const post = (ep, body) => getJson(BASE + ep, { method: 'POST', headers, body: JSON.stringify(body) });
+    const post = (ep, body) => this.getJson(BASE + ep, { method: 'POST', headers, body: JSON.stringify(body) });
 
     const cp = await post('get-current-period-usage', {});
     if (cp.status === 401 || cp.status === 403) { this.st.error = 'login expired · open Cursor'; return; }

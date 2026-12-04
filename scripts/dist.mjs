@@ -1,7 +1,8 @@
 // npm run dist: builds the renderer once, then the Windows installers for
 // arm64 and x64, and checks that every packaged exe, dll and native module is
-// built for the CPU its installer is for (from the PE header). An installer
-// that fails the check is deleted.
+// built for the CPU its installer is for (from the PE header), and that the
+// native modules (better_sqlite3.node, for Cursor) are in app.asar.unpacked.
+// An installer that fails a check is deleted.
 //
 // electron-builder rebuilds native modules (better-sqlite3, used for Cursor)
 // in node_modules for the CPU it builds for, so afterwards they are always
@@ -16,7 +17,7 @@ import { createRequire } from 'module';
 import { fileURLToPath } from 'url';
 
 const require = createRequire(import.meta.url);
-const { ARCHES, wrongArch } = require('./dist-lib.js');
+const { ARCHES, wrongArch, missingNative, stageNative } = require('./dist-lib.js');
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { version } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 
@@ -29,12 +30,20 @@ const run = (args, env = {}) => spawnSync('npx', args, { cwd: root, stdio: 'inhe
 
 delete process.env.ELECTRON_RUN_AS_NODE; // inherited from VS Code terminals; breaks the packaged-app steps
 let ok = spawnSync('node', ['build.mjs'], { cwd: root, stdio: 'inherit' }).status === 0;
+const sqlite = path.join(root, 'node_modules', 'better-sqlite3');
 for (const arch of ok ? arches : []) {
-  if (!run(['electron-builder', '--config', 'electron-builder.config.js', '--win', '--publish', 'never'], { TM_ARCH: arch })) { ok = false; break; }
+  const native = stageNative(sqlite, arch);
+  if (native.staged) console.log(`${arch}: better_sqlite3.node from ${path.relative(root, native.staged)}`);
+  let built;
+  try { built = run(['electron-builder', '--config', 'electron-builder.config.js', '--win', '--publish', 'never'], { TM_ARCH: arch }); }
+  finally { native.restore(); }
+  if (!built) { ok = false; break; }
   const unpacked = path.join(root, 'release', arch === 'x64' ? 'win-unpacked' : `win-${arch}-unpacked`);
   const { bad: wrong, checked } = wrongArch(unpacked, arch, root);
-  if (!checked || wrong.length) {
-    console.error(checked ? `wrong CPU in the ${arch} build:\n  ${wrong.join('\n  ')}` : `no binaries found in ${unpacked}`);
+  const missing = missingNative(unpacked);
+  if (!checked || wrong.length || missing.length) {
+    console.error(missing.length ? `missing from the ${arch} build (the app would fail to load them):\n  ${missing.join('\n  ')}`
+      : checked ? `wrong CPU in the ${arch} build:\n  ${wrong.join('\n  ')}` : `no binaries found in ${unpacked}`);
     const installer = path.join(root, 'release', `TokenMuncher-Setup-${version}${arch === 'x64' ? '' : '-' + arch}.exe`);
     for (const f of [installer, installer + '.blockmap']) fs.rmSync(f, { force: true });
     console.error(`removed ${path.relative(root, installer)}`);

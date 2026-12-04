@@ -1,5 +1,6 @@
-// Helpers for scripts/dist.mjs: which CPU a Windows binary is built for, and
-// the check that a packaged app holds only binaries for its installer's CPU.
+// Helpers for scripts/dist.mjs: which CPU a Windows binary is built for, the
+// check that a packaged app holds only binaries for its installer's CPU, and
+// the check that its native modules are there, unpacked from app.asar.
 const fs = require('fs');
 const path = require('path');
 
@@ -42,4 +43,43 @@ function wrongArch(dir, arch, root = dir) {
   return { bad, checked };
 }
 
-module.exports = { ARCHES, peArch, wrongArch };
+// Native modules the packaged app must carry outside app.asar (Electron can
+// only load a .node file from a real file on disk), relative to the unpacked
+// app folder (release/win-unpacked). Without better_sqlite3.node the Cursor
+// source fails with "Cannot find module …better_sqlite3.node" (v0.18.3).
+const NATIVE = [
+  'resources/app.asar.unpacked/node_modules/better-sqlite3/build/Release/better_sqlite3.node'
+];
+
+// The NATIVE files missing from an unpacked app folder (relative paths).
+function missingNative(dir) {
+  return NATIVE.filter(f => !fs.existsSync(path.join(dir, ...f.split('/'))));
+}
+
+// Makes sure node_modules/better-sqlite3 has build/Release/better_sqlite3.node
+// for `arch` before electron-builder packs it. better-sqlite3 ships prebuilt
+// N-API binaries in prebuilds/<platform>-<arch>; when electron-builder sees
+// them it uses them instead of compiling, so build/Release may never be made,
+// and prebuilds/ itself is left out of the package (electron-builder.config.js).
+// Here the right prebuild is copied into build/Release when that holds no
+// binary for `arch`. Returns { staged, restore }: restore() puts back what was
+// there before (or removes the copy), so `npm start` keeps its own binary.
+function stageNative(moduleDir, arch, platform = 'win32') {
+  const target = path.join(moduleDir, 'build', 'Release', 'better_sqlite3.node');
+  const nothing = { staged: null, restore() {} };
+  let current = null;
+  if (fs.existsSync(target)) { try { current = peArch(target); } catch { current = 'unknown'; } }
+  if (current === arch) return nothing;
+  const dir = path.join(moduleDir, 'prebuilds', `${platform}-${arch}`);
+  const from = fs.existsSync(dir) && fs.readdirSync(dir).filter(f => f.endsWith('.node')).sort()[0];
+  if (!from) return nothing; // electron-builder has to compile it; the check after the build tells
+  const backup = current ? fs.readFileSync(target) : null;
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.copyFileSync(path.join(dir, from), target);
+  return {
+    staged: path.join(dir, from),
+    restore() { if (backup) fs.writeFileSync(target, backup); else fs.rmSync(target, { force: true }); }
+  };
+}
+
+module.exports = { ARCHES, NATIVE, peArch, wrongArch, missingNative, stageNative };

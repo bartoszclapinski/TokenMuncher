@@ -15,9 +15,15 @@ const arch = process.env.TM_ARCH === 'arm64' ? 'arm64' : 'x64';
 module.exports = {
   appId: require('./src/main/app-id'),
   productName: 'TokenMuncher',
-  // better-sqlite3 ships prebuilt binaries for every platform; the app uses the
-  // one rebuilt for Electron in build/Release, so the others are left out.
+  // better-sqlite3 ships prebuilt binaries for every platform; the app loads
+  // build/Release/better_sqlite3.node, so prebuilds/ is left out. That file is
+  // not always made by electron-builder (it skips compiling when it finds a
+  // prebuild), so scripts/dist.mjs copies the right prebuild there first and
+  // fails the build when it is missing from app.asar.unpacked (v0.18.3 shipped
+  // without it: "Cannot find module …better_sqlite3.node").
   files: ['src/main/**', 'src/shared/**', 'dist/**', 'assets/icon.ico', 'package.json', '!**/node_modules/better-sqlite3/prebuilds/**'],
+  // A .node file can only be loaded from disk, not from inside app.asar.
+  asarUnpack: ['**/node_modules/better-sqlite3/build/Release/*.node'],
   win: { target: [{ target: 'nsis', arch: [arch] }], icon: 'assets/icon.ico' },
   nsis: {
     oneClick: false,
