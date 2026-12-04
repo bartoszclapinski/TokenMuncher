@@ -112,6 +112,22 @@ test('budget rule: thresholds crossed at once share one notification; per projec
   assert.deepEqual(Object.keys(r.state), ['a']);
 });
 
+test('budget rule: repeated evaluation with a jittering percent, saved and loaded, fires each threshold once per period', () => {
+  const opts = { thresholds: [50, 75] };
+  let state = {};
+  const sent = [];
+  const day1 = at(11, 25, 0), day2 = at(11, 26, 0);
+  for (let i = 0; i < 400; i++) {
+    const ps = i < 300 ? day1 : day2;
+    const base = i < 300 ? Math.min(95, i / 3) : Math.min(60, (i - 300) / 1.5);
+    const pct = Math.max(0, base + (i % 2 ? 0.8 : -0.9)); // usage recounted, cache reads toggled: small jitter
+    const r = evaluateBudgets(state, [st(pct, ps)], opts);
+    state = JSON.parse(JSON.stringify(r.state)); // the state goes through settings.json
+    sent.push(...r.notifications.map(n => `${n.level}@${ps === day1 ? 1 : 2}`));
+  }
+  assert.deepEqual(sent, ['50@1', '75@1', '50@2']);
+});
+
 test('budget rule: only the thresholds switched on in settings; one switched on later is not announced late', () => {
   let r = evaluateBudgets({}, [st(85, 1)], { thresholds: [90] });
   assert.equal(r.notifications.length, 0);

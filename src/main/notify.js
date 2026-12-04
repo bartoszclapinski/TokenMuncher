@@ -4,7 +4,7 @@
 //   opts.thresholds: percents that notify (default 80 / 90 / 100, from settings)
 //   opts.forecast:   false turns the 5h run-out warning off
 //   limits: snapshot limits ({ key, provider, kind, name, percent, est, v, resetsAt })
-//   state:  per limit key { resetsAt, sent: [thresholds], forecast: bool, peak }
+//   state:  per limit key { resetsAt, sent: [thresholds], forecast: bool, peak (estimate), top (server percent) }
 //
 // Rules, each at most once per limit window:
 //   - crossing a threshold (80 / 90 % by default) of the estimate, 100 % only when the server itself reports it
@@ -14,12 +14,15 @@
 //
 // A new window starts only when the old one is over: its reset time has passed,
 // or (when the reset time moved or is unknown) the percent dropped sharply.
-// A reset time that shifts or briefly goes missing keeps the current window.
+// A reset time that shifts or briefly goes missing keeps the current window,
+// and so do readings that still carry this window's reset time in its last
+// minute, and an estimate falling back to the server's percent.
 const THRESHOLDS = [80, 90, 100];
 const FORECAST_SEC = 30 * 60;
 const FORECAST_MIN_PCT = 50;      // ignore forecasts early in a window; speed is too noisy then
 const SAME_WINDOW_MS = 5 * 60e3;  // server reset times jitter by fractions of a second
-const RESET_DROP = 20;            // percentage points; a drop this big means the window reset
+const NEW_WINDOW_MS = 30 * 60e3;  // a new window's reset is at least this much later (window length unknown)
+const RESET_DROP = 20;           // percentage points; a drop this big means the window reset
 const RESET_NEWS_MS = 15 * 60e3;  // resets older than this (app was closed) are not announced
 
 const { when } = require('../shared/clock');
@@ -42,13 +45,26 @@ function evaluate(prev, limits, now, opts = {}) {
     if (l.resetsAt != null && l.resetsAt <= now) continue;
     const label = `${l.provider} ${l.name}`;
     const p = l.est != null ? l.est : l.percent;
+    const srv = l.percent != null ? l.percent : p; // what the server reported
     let s = state[l.key];
 
     if (s) {
       const moved = !sameWindow(s.resetsAt, l.resetsAt);
-      const timeUp = s.resetsAt != null && s.resetsAt <= now + 60e3;
-      const dropped = p < s.peak - RESET_DROP && (moved || s.resetsAt == null);
-      if (timeUp || dropped) {
+      // The server's own percent must have dropped too: the estimate alone runs
+      // ahead between fetches and falls back on the next one (same window).
+      // State saved before `top` existed starts from this reading.
+      const top = s.top != null ? s.top : srv;
+      const dropped = p < s.peak - RESET_DROP && srv < top - RESET_DROP;
+      // Time is up only for a reading of another window: one that still
+      // carries this window's reset time (it ends within the minute, or
+      // drifted a little later) is this window, not a new one. A reading
+      // without a reset time counts once the window is really over.
+      // The next window resets about a window length later: half of it (or
+      // NEW_WINDOW_MS when the length is unknown) tells it from drift.
+      const gap = l.windowSec ? Math.max(SAME_WINDOW_MS, l.windowSec * 500) : NEW_WINDOW_MS;
+      const later = l.resetsAt != null && s.resetsAt != null && l.resetsAt - s.resetsAt >= gap;
+      const timeUp = s.resetsAt != null && (l.resetsAt != null ? later && s.resetsAt <= now + 60e3 : s.resetsAt <= now);
+      if (timeUp || (dropped && (moved || s.resetsAt == null))) {
         const recent = s.resetsAt == null || s.resetsAt >= now - RESET_NEWS_MS;
         if (s.peak >= resetFrom && recent) {
           notifications.push({ id: `${l.key}:reset:${s.resetsAt}`, kind: 'reset', title: `${label} reset`, body: `Back to ${Math.round(p)}%. Full speed again.` });
@@ -58,8 +74,9 @@ function evaluate(prev, limits, now, opts = {}) {
         s = { ...s, resetsAt: l.resetsAt }; // reset time shifted or became known: same window
       }
     }
-    s = s ? { ...s, sent: [...s.sent] } : { resetsAt: l.resetsAt, sent: [], forecast: false, peak: 0 };
+    s = s ? { ...s, sent: [...s.sent] } : { resetsAt: l.resetsAt, sent: [], forecast: false, peak: 0, top: 0 };
     s.peak = Math.round(Math.max(s.peak, p) * 10) / 10;
+    s.top = Math.round(Math.max(s.top != null ? s.top : 0, srv) * 10) / 10;
 
     const reached = t => (t >= 100 ? l.percent >= 100 : p >= t);
     const crossed = thresholds.filter(t => reached(t) && !s.sent.includes(t));
