@@ -15,9 +15,16 @@ const arch = process.env.TM_ARCH === 'arm64' ? 'arm64' : 'x64';
 module.exports = {
   appId: require('./src/main/app-id'),
   productName: 'TokenMuncher',
-  // better-sqlite3 ships prebuilt binaries for every platform; the app uses the
-  // one rebuilt for Electron in build/Release, so the others are left out.
-  files: ['src/main/**', 'src/shared/**', 'dist/**', 'assets/icon.ico', 'package.json', '!**/node_modules/better-sqlite3/prebuilds/**'],
+  // better-sqlite3 (lib/binding.js) loads build/Release/better_sqlite3.node if
+  // it is there, else prebuilds/<platform>-<arch>.node. electron-builder uses
+  // the prebuild instead of compiling, so build/Release is never made; v0.18.3
+  // left out all of prebuilds/ and so shipped no binary at all ("Cannot find
+  // module …better_sqlite3.node"). Now only the other platforms' prebuilds are
+  // left out; scripts/dist.mjs fails the build when neither file is in
+  // app.asar.unpacked.
+  files: ['src/main/**', 'src/shared/**', 'dist/**', 'assets/icon.ico', 'package.json', `!**/node_modules/better-sqlite3/prebuilds/!(win32-${arch}.node)`],
+  // A .node file can only be loaded from disk, not from inside app.asar.
+  asarUnpack: ['**/node_modules/better-sqlite3/build/Release/*.node', '**/node_modules/better-sqlite3/prebuilds/*.node'],
   win: { target: [{ target: 'nsis', arch: [arch] }], icon: 'assets/icon.ico' },
   nsis: {
     oneClick: false,

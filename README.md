@@ -238,7 +238,7 @@ Each source turns itself on only when its tool is installed and logged in (Gemin
 | Gemini CLI | none: not kept on disk, shown as *usage only* | `~/.gemini/tmp/*/chats/session-*.json` and `session-*.jsonl` (or `GEMINI_CLI_HOME`); the project name from `.project_root` next to `chats/` when present | none |
 
 - **Decimals are estimates.** Claude returns whole percents. Between updates the app interpolates from local spend (percent per dollar of the current window). The same fills the gap between Cursor polls.
-- **"API equivalent"** uses the list prices in `src/main/pricing.js` (Codex and Gemini prices are approximate) and Cursor's own per-request cost. For Gemini CLI on a free tier it is what the same tokens would cost on the paid API.
+- **"API equivalent"** uses the list prices in `src/main/pricing.js` (Codex and Gemini prices are approximate) and Cursor's own per-request cost. Cursor requests with GPT or Codex models are listed under their own model name; where an OpenAI model needs a list price it gets the OpenAI one, never a Claude price. For Gemini CLI on a free tier it is what the same tokens would cost on the paid API.
 - **No per-request data** exists for claude.ai chat, Cowork and Copilot, so they appear only in limits.
 - **Forecasts:** "fits / runs out" uses the pace of the last 15 minutes. "Usual pace" uses your average usage per hour of the week since the logs begin, and needs a week of it.
 - **Codex** was tested on a synthetic log only.
@@ -268,6 +268,7 @@ Each source turns itself on only when its tool is installed and logged in (Gemin
 - **A tool is missing from the header:** it isn't installed, isn't logged in, or is hidden under *Settings → sources*.
 - **Claude shows `rate limited · retry at …`:** the usage endpoint answered HTTP 429; the app waits as long as it asks. The decimals keep moving from local spend in the meantime.
 - **`login expired · open Claude Code`:** open Claude Code once; TokenMuncher never refreshes the login itself.
+- **Cursor shows `cannot read Cursor state · Cannot find module …better_sqlite3.node`:** the v0.18.3 installers were built without the module that opens Cursor's local database, so no Cursor usage (Claude, GPT or Codex models alike) was tracked. Update to the current version (the in-app update, or download and run the installer over the old one; settings and history are kept). Nothing else needs to change, also not with a custom install folder.
 - **Copilot is missing:** log in with the GitHub CLI (`gh auth login`) or set `GH_TOKEN`.
 - **Gemini CLI shows no tokens:** the copy diagnostics report lists how many session files and answers with tokens were found. Zero files, or files but no answers with tokens, means this Gemini CLI release does not record sessions where or how TokenMuncher expects (see [docs/sources/gemini-cli.md](docs/sources/gemini-cli.md)).
 - **No notifications:** check *Settings → notifications*, Windows Focus assist, and that the Start Menu shortcut exists (the app repairs it at start).
@@ -290,6 +291,7 @@ npm install
 npm start               # run from source
 npm test                # unit tests (node --test)
 npm run dist            # both installers into release/, with a CPU check of every packaged binary
+                        # and a check that better_sqlite3.node is in app.asar.unpacked
 node scripts/dist.mjs x64     # just one installer (x64 or arm64)
 npm run screenshots     # the README screenshots, in demo mode
 npm run icon            # regenerate the app icon and installer sidebar from the critter pixel map
