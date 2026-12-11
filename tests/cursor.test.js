@@ -81,3 +81,24 @@ test('Codex and GPT models get OpenAI prices, not Claude ones', () => {
   const sonnet = priceOf('claude-sonnet-4-5');
   assert.deepEqual([sonnet.in, sonnet.out, Math.round(sonnet.cr * 100) / 100], [3, 15, 0.3]);
 });
+
+test('tokenKind tells a usable token from one Cursor keeps encrypted', () => {
+  const { tokenKind } = require('../src/main/sources/cursor');
+  assert.equal(tokenKind(TOKEN), 'jwt');
+  assert.equal(tokenKind('secret-store-prefix:v1:QUJDRA+/ZWZn=='), 'encrypted');
+  assert.equal(tokenKind('not a token'), 'unknown');
+  assert.equal(tokenKind(''), 'unknown');
+  assert.equal(tokenKind(null), 'unknown');
+});
+
+test('an encrypted Cursor login shows a clear message, keeps the plan and sends nothing', async () => {
+  const { src } = source([]);
+  let calls = 0;
+  src.getJson = async () => { calls++; return { status: 200, json: {} }; };
+  src.readAuth = () => ({ token: 'secret-store-prefix:v1:QUJDRA==', membership: 'pro' });
+  await src.poll();
+  assert.match(src.st.error, /encrypts its login/);
+  assert.equal(src.st.plan.name, 'Pro');
+  assert.equal(calls, 0, 'no request to cursor.com');
+  assert.equal(src.diagnostics().tokenFormat, 'encrypted');
+});

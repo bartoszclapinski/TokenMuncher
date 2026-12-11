@@ -11,6 +11,16 @@ const BASE = 'https://cursor.com/api/dashboard/';
 const POLL_MS = 120e3;
 const PLANS = { pro: ['Pro', 20], pro_plus: ['Pro+', 60], ultra: ['Ultra', 200], free: ['Free', 0], free_trial: ['Trial', 0], business: ['Teams', 40], enterprise: ['Enterprise', 40] };
 
+// What kind of session token Cursor stored: 'jwt' (usable), 'encrypted'
+// (newer Cursor keeps it encrypted at rest as <prefix>:v<n>:<base64>; we never
+// decrypt another app's secrets, so usage can't be read) or 'unknown'.
+function tokenKind(token) {
+  if (typeof token !== 'string' || !token) return 'unknown';
+  if (/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*$/.test(token)) return 'jwt';
+  if (/^[^\s.:]+:v\d+:[A-Za-z0-9+/=]+$/.test(token)) return 'encrypted';
+  return 'unknown';
+}
+
 let Database = null;
 function openDb() {
   if (!Database) Database = require('better-sqlite3');
@@ -31,7 +41,7 @@ class CursorSource {
   }
 
   get enabled() { return fs.existsSync(DB); }
-  diagnostics() { return { database: { path: DB, exists: fs.existsSync(DB) } }; }
+  diagnostics() { return { database: { path: DB, exists: fs.existsSync(DB) }, tokenFormat: this.tokenFormat || null }; }
   init() { return Promise.resolve(); }
   tick() { return Promise.resolve(); }
 
@@ -67,6 +77,8 @@ class CursorSource {
     if (!auth.token) { this.st.error = 'not logged in to Cursor'; return; }
     const m = PLANS[auth.membership] || [auth.membership || '?', null];
     this.st.plan = { name: m[0], price: m[1] };
+    this.tokenFormat = tokenKind(auth.token);
+    if (this.tokenFormat === 'encrypted') { this.st.error = "Cursor encrypts its login now · usage can't be read"; return; }
     let uid;
     try { uid = JSON.parse(Buffer.from(auth.token.split('.')[1], 'base64url').toString()).sub.split('|').pop(); } catch { this.st.error = 'unexpected Cursor token'; return; }
     const headers = {
@@ -159,4 +171,4 @@ class CursorSource {
   }
 }
 
-module.exports = { CursorSource };
+module.exports = { CursorSource, tokenKind };
