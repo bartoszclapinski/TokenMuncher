@@ -8,7 +8,7 @@ A Windows desktop monitor for AI coding plans. It shows how much of your **Claud
 
 <sub>Screenshots are taken in demo mode with made-up projects and numbers (`npm run screenshots`).</sub>
 
-- **Limits at a glance:** the 5h and weekly Claude windows, Cursor and Copilot monthly quotas, with decimals estimated between server updates.
+- **Limits at a glance:** the 5h and weekly Claude windows, Cursor and Copilot monthly quotas, with decimals estimated between server updates. (Newer Cursor versions keep their login encrypted; then only the Cursor plan is shown, see [Troubleshooting](#troubleshooting).)
 - **Forecasts:** whether a limit fits until its reset at the current pace, and at your *usual* pace for that time of the week.
 - **Where the tokens go:** live tok/s, sessions, models, projects, a per-day budget, and the history of past windows.
 - **Stays out of the way:** tray icon colored by the busiest limit, notifications at the thresholds you pick, and a mini widget.
@@ -232,7 +232,7 @@ Each source turns itself on only when its tool is installed and logged in (Gemin
 | Tool | Limits | Tokens, sessions, log | Login used (read only) |
 |---|---|---|---|
 | Claude Code | plan-usage endpoint behind `/usage` (unofficial), every 3 min (1 min when a limit is at 80%+ and tokens are burning); backs off on HTTP 429 | `~/.claude/projects/**/*.jsonl` | `~/.claude/.credentials.json` |
-| Cursor | cursor.com dashboard endpoints (unofficial), every 2 min | the same endpoints (per-request events); titles, repos and context from Cursor's local database | `%APPDATA%\Cursor\User\globalStorage\state.vscdb` |
+| Cursor | cursor.com dashboard endpoints (unofficial), every 2 min. Not available when Cursor stores its login encrypted (newer versions): then only the plan is shown | the same endpoints (per-request events); titles, repos and context from Cursor's local database | `%APPDATA%\Cursor\User\globalStorage\state.vscdb` (read only; an encrypted login is never decrypted) |
 | Codex | `rate_limits` in local rollout logs | `~/.codex/sessions/**/rollout-*.jsonl` (or `CODEX_HOME`) | none |
 | GitHub Copilot | `api.github.com/copilot_internal/user` (unofficial), every 5 min | not available | `gh auth token` or `GH_TOKEN` |
 | Gemini CLI | none: not kept on disk, shown as *usage only* | `~/.gemini/tmp/*/chats/session-*.json` and `session-*.jsonl` (or `GEMINI_CLI_HOME`); the project name from `.project_root` next to `chats/` when present | none |
