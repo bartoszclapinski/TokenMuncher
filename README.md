@@ -239,6 +239,7 @@ Each source turns itself on only when its tool is installed and logged in (Gemin
 
 - **Decimals are estimates.** Claude returns whole percents. Between updates the app interpolates from local spend (percent per dollar of the current window). The same fills the gap between Cursor polls.
 - **"API equivalent"** uses the list prices in `src/main/pricing.js` (Codex and Gemini prices are approximate) and Cursor's own per-request cost. Cursor requests with GPT or Codex models are listed under their own model name; where an OpenAI model needs a list price it gets the OpenAI one, never a Claude price. For Gemini CLI on a free tier it is what the same tokens would cost on the paid API.
+- **Claude Code with an API key** (`ANTHROPIC_API_KEY`, no subscription): the logs are the same, so tokens, sessions, cost (at list prices, without discounts) and history work. There are no plan limits, so the limit bars, forecasts and limit notifications stay empty, and the Claude line says *usage only · no subscription login*.
 - **No per-request data** exists for claude.ai chat, Cowork and Copilot, so they appear only in limits.
 - **Forecasts:** "fits / runs out" uses the pace of the last 15 minutes. "Usual pace" uses your average usage per hour of the week since the logs begin, and needs a week of it.
 - **Codex** was tested on a synthetic log only.

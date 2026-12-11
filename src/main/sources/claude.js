@@ -13,6 +13,7 @@ const { hhmm } = require('../../shared/clock');
 
 const ROOT = path.join(os.homedir(), '.claude', 'projects');
 const CRED_FILE = path.join(os.homedir(), '.claude', '.credentials.json');
+const USAGE_ONLY = 'usage only · no subscription login';
 const ACCOUNT_FILE = path.join(os.homedir(), '.claude.json'); // has oauthAccount.accountUuid
 const ENDPOINT = 'https://api.anthropic.com/api/oauth/usage';
 const APPS = { cli: 'Claude Code', 'claude-vscode': 'Code · VS Code', 'claude-desktop': 'Code · desktop', 'sdk-ts': 'Agent SDK', 'sdk-py': 'Agent SDK' };
@@ -102,10 +103,14 @@ class ClaudeSource {
     this.store = store;
     this.tail = new JsonlTail([ROOT], line => this.onLine(line), () => store.cutoff);
     this.cacheFile = opts.cacheFile || null;
+    // opts.credFile / opts.logRoot: other places for the login file and the
+    // logs (tests only; the log reader itself always watches ROOT).
+    this.credFile = opts.credFile || CRED_FILE;
+    this.logRoot = opts.logRoot || ROOT;
     this.estimate = opts.estimate || (() => null);
     this.rate = opts.rate || (() => null);
     this.rates = {};               // limit key -> percent per dollar, from the cache
-    this.st = { plan: null, error: null, fetchedAt: 0, limits: [], breakdown: [], polled: false };
+    this.st = { plan: null, error: null, note: null, fetchedAt: 0, limits: [], breakdown: [], polled: false };
     this.delay = BASE_MS;
     this.retryUntil = 0;
     this.timer = null;
@@ -228,13 +233,17 @@ class ClaudeSource {
   async fetchLimits() {
     let cred;
     try {
-      cred = JSON.parse(fs.readFileSync(CRED_FILE, 'utf8')).claudeAiOauth;
+      cred = JSON.parse(fs.readFileSync(this.credFile, 'utf8')).claudeAiOauth;
       if (!cred || !cred.accessToken) throw new Error();
     } catch {
-      this.st.error = 'not logged in to Claude Code';
-      this.st.limits = [];
+      // No subscription login. With Claude Code logs on disk (an API key, or
+      // a login that was removed) tokens, sessions and cost still work; only
+      // plan limits are missing, so that is a note, not an error.
+      const logs = fs.existsSync(this.logRoot);
+      Object.assign(this.st, { plan: null, limits: [], error: logs ? null : 'not logged in to Claude Code', note: logs ? USAGE_ONLY : null });
       return 0;
     }
+    this.st.note = null;
     const account = accountId();
     if (account !== this.account) { // switched account: the old limits don't apply
       this.account = account;
@@ -288,7 +297,7 @@ class ClaudeSource {
   }
 
   status() {
-    return { id: 'claude', label: 'claude', plan: this.st.plan, error: this.st.error, fetchedAt: this.st.fetchedAt, breakdown: this.st.breakdown };
+    return { id: 'claude', label: 'claude', plan: this.st.plan, note: this.st.note, error: this.st.error, fetchedAt: this.st.fetchedAt, breakdown: this.st.breakdown };
   }
 
   // Limits whose window ended since the last fetch roll over to the next window at 0 %.
