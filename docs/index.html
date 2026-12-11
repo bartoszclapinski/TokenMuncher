@@ -152,13 +152,14 @@
           <thead><tr><th>tool</th><th>limits</th><th>tokens and sessions</th></tr></thead>
           <tbody>
             <tr><td>Claude Code</td><td>5-hour and weekly windows</td><td>from the local session logs</td></tr>
-            <tr><td>Cursor</td><td>monthly quota</td><td>per-request events from your Cursor dashboard</td></tr>
+            <tr><td>Cursor</td><td>monthly quota*</td><td>per-request events from your Cursor dashboard*</td></tr>
             <tr><td>Codex</td><td>from the local session logs</td><td>from the local session logs</td></tr>
             <tr><td>GitHub Copilot</td><td>monthly quota</td><td>not available</td></tr>
             <tr><td>Gemini CLI</td><td>not available (usage only)</td><td>from the local session files</td></tr>
           </tbody>
         </table>
       </div>
+      <p class="note">* Newer Cursor versions store their login encrypted. TokenMuncher does not decrypt other apps' secrets, so with those versions it shows only your Cursor plan (<a href="https://github.com/bartoszclapinski/TokenMuncher/issues/36">another way is being looked into</a>).</p>
       <p class="note">Limits for Claude, Cursor and Copilot come from unofficial endpoints of those tools and can stop working when they change. Codex support was tested on a synthetic log only. Gemini CLI support is experimental: tested on fabricated session files only, not yet on a real install, and nothing about Gemini CLI is sent anywhere.</p>
     </div>
   </section>
