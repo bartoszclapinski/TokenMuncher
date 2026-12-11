@@ -1,6 +1,6 @@
 {
   "name": "tokenmuncher",
-  "version": "0.20.0",
+  "version": "0.20.1",
   "description": "Windows desktop monitor of Claude usage limits and token burn",
   "main": "src/main/main.js",
   "private": true,
